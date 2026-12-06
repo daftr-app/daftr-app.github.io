@@ -1,0 +1,18 @@
+{
+  "id": "./",
+  "name": "Daftr",
+  "short_name": "Daftr",
+  "description": "The tehsil office, in one app.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0F2A4A",
+  "theme_color": "#0F2A4A",
+  "icons": [
+    { "src": "img/daftr-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "img/daftr-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "img/daftr-mask-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "img/daftr-mask-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

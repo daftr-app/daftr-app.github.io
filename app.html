@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0F2A4A">
+<title>Daftr</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="img/daftr-180.png">
+<link rel="icon" href="img/daftr.svg" type="image/svg+xml">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Daftr">
+<link rel="preload" href="fonts/inter-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/inter-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/serif-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="os/app.css?v=15.1.0">
+<script>/* old links (?board=, ?practice) open the older app */ if (/[?&](board|practice)\b/.test(location.search)) location.replace('legacy.html' + location.search + location.hash);</script>
+</head>
+<body>
+<div id="sp30"><i>D</i><b>Daftr</b><small>Tehsil office</small></div>
+<script>setTimeout(function(){var s=document.getElementById("sp30");if(s)s.remove()},9000)</script>
+<noscript>Daftr needs JavaScript.</noscript>
+<script type="module" src="os/app.js?v=15.1.0"></script>
+</body>
+</html>
