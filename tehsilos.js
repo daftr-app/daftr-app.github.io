@@ -486,7 +486,7 @@ setTimeout(async () => { try { if (!S.session || S.practice || !shell()) return;
   const K = rk29(), L = [['Home', 'Your own home: what needs you today, with a button beside each item.'], ['Meetings', K === 'teh' ? 'Notices, agenda, information from the staff, your brief to approve, minutes and directions – in one place.' : 'Requests for information for a meeting come to your home. Fill and submit in the app.']]
     .concat(K === 'teh' || K === 'nt' || K === 'da' ? [['Certificates', 'Reports and remarks for JanSugam: Patwari → NT → BCG → Tehsildar. Every version kept.']] : [])
     .concat([['More', 'All the modules of TehsilOS in one list.']]);
-  openSheet(() => ({ html: `<div class="snav"><button id="x">Close</button><span></span><span></span></div><h2 class="nm">What’s new in TehsilOS</h2>${L.map(e => `<div class="nw83"><span>•</span><div><b>${esc(e[0])}</b><small>${esc(e[1])}</small></div></div>`).join('')}<button class="btn btn-primary" id="ok">Got it</button>`,
+  openSheet(() => ({ html: `<div class="snav"><button id="x">Close</button><span></span><span></span></div><h2 class="nm">What’s new in Daftr</h2>${L.map(e => `<div class="nw83"><span>•</span><div><b>${esc(e[0])}</b><small>${esc(e[1])}</small></div></div>`).join('')}<button class="btn btn-primary" id="ok">Got it</button>`,
     mount: e => { $('#x', e).onclick = $('#ok', e).onclick = () => closeSheet(); } })); } catch (e) {} }, 4000);
 document.title = 'TehsilOS';
 try { const t = $('#title'); if (t && t.textContent === 'Farmer ID') t.textContent = 'TehsilOS'; } catch (e) {}

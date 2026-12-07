@@ -152,7 +152,7 @@ VIEWS.reg14v = async function (a) {
       <div class="chips">${[['ew', 'Aaj ke 25'], ['open', 'Baaki'], ['sug', 'App ka andaza'], ['new', 'Naye'], ['later', 'Baad mein'], ['done', 'Ho gaya'], ['kh', 'Khasra-wise']].map(c => `<button data-f="${c[0]}" class="${a.f === c[0] && !a.kq ? 'on' : ''}">${c[1]}${cnt[c[0]] !== undefined ? ' ' + cnt[c[0]] : ''}</button>`).join('')}</div>
       ${a.f === 'sug' && D.can_edit && cnt.sug ? `<p class="hint">Andaza sahi ho to "Confirm" dabayein. Galat ho to "Change".</p>` : ''}
       ${body}
-      ${nSel ? `<div class="bulk"><div><span>${nSel} chune</span><button id="bm">Ek saath wajah</button><button class="gh" id="bc">Hatayein</button></div></div>` : ''}</div>`;
+      ${nSel ? `<div class="bulk"><div><span>${nSel} chosen</span><button id="bm">One reason for all</button><button class="gh" id="bc">Clear</button></div></div>` : ''}</div>`;
     const qi = $('#q'); qi.oninput = () => { a.q = qi.value; clearTimeout(draw._t); draw._t = setTimeout(() => { draw(); const n = $('#q'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 350); };
     $$('[data-f]').forEach(b => b.onclick = () => { a.f = b.dataset.f; a.kq = ''; a.lim = 60; draw(); });
     $$('[data-k]').forEach(b => b.onclick = () => { a.kq = b.dataset.k; a.q = ''; draw(); window.scrollTo(0, 0); });
@@ -476,13 +476,13 @@ if (_rep) VIEWS.rep8 = async function (a) { await _rep(a); try { if (!(office() 
 /* who has the register */
 setTimeout(async () => { try { if (!S.session || S.practice) return; const M = await loadMy(true); S.r14on = !!(M.list && M.villages.some(v => v.can_mark)); updateBnav();
   const c = current(); if (c && c.name === 'home' && NAV.stack.length === 1 && !office()) render();
-  if (S.r14on) { const k = 'new121:' + me().user_id; if (!(await kget(k))) { await kput(k, 1);
-    openSheet(() => ({ html: `<div class="snav"><button id="x">Close</button><span></span><span></span></div><h2 class="nm">Naya: Register</h2>
-      <p class="lead">DC office ki unclaimed list aa gayi hai. Har kisan ki wajah lagayein – ACR sahab ko register isi se jayega.</p>
-      <div class="nw83"><span>•</span><div><b>Ek kisan, ek card</b><small>Uske saare bucket saath. Ek wajah sab par.</small></div></div>
-      <div class="nw83"><span>•</span><div><b>Kai kisan ek saath</b><small>Card tick karein, "Ek saath wajah" dabayein.</small></div></div>
-      <div class="nw83"><span>•</span><div><b>Signal nahi?</b><small>Save ho jayega, signal aane par apne aap jayega.</small></div></div>
-      <button class="btn btn-primary" id="ok">Shuru karein</button>`, mount: e => { $('#x', e).onclick = () => closeSheet(); $('#ok', e).onclick = () => closeSheet(() => go('reg14', {})); } })); } }
+  if (S.r14on && !office()) { const k = 'new121:' + me().user_id; if (!(await kget(k))) { await kput(k, 1);
+    openSheet(() => ({ html: `<div class="snav"><button id="x">Close</button><span></span><span></span></div><h2 class="nm">New: the register</h2>
+      <p class="lead">The DC office list of unclaimed buckets is here. Give a reason for every farmer. The register for the ACR is made from this.</p>
+      <div class="nw83"><span>•</span><div><b>One farmer, one card</b><small>All his buckets together. One reason covers them all.</small></div></div>
+      <div class="nw83"><span>•</span><div><b>Many farmers at once</b><small>Tick the cards, then tap "One reason for all".</small></div></div>
+      <div class="nw83"><span>•</span><div><b>No signal?</b><small>It is saved on the phone and sent by itself when signal comes.</small></div></div>
+      <button class="btn btn-primary" id="ok">Start</button>`, mount: e => { $('#x', e).onclick = () => closeSheet(); $('#ok', e).onclick = () => closeSheet(() => go('reg14', {})); } })); } }
 } catch (e) {} }, 2500);
 window.TOS14 = { v: V14, regPDF, gqPDF, letterPDF, campPDF, followPDF, freezeRun };
 })();

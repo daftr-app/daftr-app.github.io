@@ -1,4 +1,4 @@
-/* TehsilOS 12.5.0 — Certificates (JanSugam).
+/* Daftr 12.5.0 — Certificates (JanSugam).
  * Enter the Application No.: the Patwari fills the proforma on the phone (help in English / Hinglish / Urdu),
  * gets the PDF/Word to upload and the "Patwari Report" text; the NT, GQ, BCG and Tehsildar then see it in their inbox,
  * pre-filled, and add only their own check and recommendation. Blank proformas for every role, no App No. needed.
@@ -256,7 +256,7 @@ function daRemark(row, X) {
     `Own check: ${X.own}.`, `${recW(X.rec)} – ${X.why}${X.rec === 'N' ? ' (' + X.rule + ')' : ''}.`, `– ${by.name || ''}, BCG / Dealing Assistant, ${by.user_id || ''}, ${dmy(today())}`]);
 }
 function memoText(row, X) {
-  return `RETURN MEMO – ${row.app_no}\nApplicant: ${row.applicant}, ${row.village}\nTo: Patwari Halqa ${row.ph_name || ''}\n\nThe report is returned for these defects:\n${(X.defects || []).map((d, i) => (i + 1) + '. ' + d).join('\n')}\n\nCorrect them in TehsilOS → Certificates and upload the corrected report on JanSugam within 2 days.\n– ${(me() || {}).name || ''}, BCG, Tehsil Kastigarh, ${dmy(today())}`;
+  return `RETURN MEMO – ${row.app_no}\nApplicant: ${row.applicant}, ${row.village}\nTo: Patwari Halqa ${row.ph_name || ''}\n\nThe report is returned for these defects:\n${(X.defects || []).map((d, i) => (i + 1) + '. ' + d).join('\n')}\n\nCorrect them in Daftr → Certificates and upload the corrected report on JanSugam within 2 days.\n– ${(me() || {}).name || ''}, BCG, Tehsil Kastigarh, ${dmy(today())}`;
 }
 function tehRemark(row, X) {
   const c = calc(row.ph || {}), d = k => row[k] && row[k].at ? dmy(row[k].at.slice(0, 10)) : '';
@@ -386,7 +386,7 @@ function toDOCX(blocks, name, foot) {
   out.push(P81([[foot, { sz: 16 }]], { jc: 'center', before: 120 }));
   deliverBlob(docx81(out.join(''), { sz: 22 }), name);
 }
-const FOOT = { ph: 'P5-EWS v1.0 | 12/2026 · TehsilOS', nt: 'P5-NT v1.0 | 12/2026 · TehsilOS', gq: 'P5-GQ v1.0 | 12/2026 · TehsilOS', da: 'P5-DA v1.0 | 12/2026 · TehsilOS', memo: 'Return memo · TehsilOS' };
+const FOOT = { ph: 'P5-EWS v1.0 | 12/2026 · Daftr', nt: 'P5-NT v1.0 | 12/2026 · Daftr', gq: 'P5-GQ v1.0 | 12/2026 · Daftr', da: 'P5-DA v1.0 | 12/2026 · Daftr', memo: 'Return memo · Daftr' };
 const fname = (row, k, ext) => `${k} – ${row.applicant || 'blank'} – ${String(row.app_no || 'EWS').replace(/\//g, '-')}.${ext}`;
 
 /* ---------- model sample (for the Patwari's Guide) ---------- */
@@ -435,7 +435,7 @@ VIEWS.c25 = async function () {
       ${w !== 'ph' ? `<div class="seg" style="margin-bottom:12px">${[['new', 'New for you · ' + L.rows.filter(r => r.fresh).length], ['all', 'All'], ['mine', 'Made by me']].filter(x => w !== 'oq' || x[0] === 'all').map(x => `<button type="button" data-f="${x[0]}" class="${st.f === x[0] ? 'on' : ''}">${x[1]}</button>`).join('')}</div>` : ''}
       <div class="cd"><h3>${TITLE[w]} <span class="mu">${R.length}</span></h3>${R.slice(0, 60).map(line).join('') || `<p class="mu">${st.f === 'new' ? 'Nothing new for you.' : 'None yet.'}</p>`}</div>
       <button class="cd row" data-go="c25b" style="display:block;border:0;width:100%;text-align:left"><h3>Blank proformas <span>›</span></h3><div class="mu">All 25 services · Word or PDF · model samples</div></button>
-      <p class="hint" style="text-align:center">TehsilOS makes the reports and remark text only. All action stays on JanSugam / Revenue Plus.</p></div>`;
+      <p class="hint" style="text-align:center">Daftr makes the reports and remark text only. All action stays on JanSugam / Revenue Plus.</p></div>`;
     const q = $('#c25q'); q.oninput = () => { st.q = q.value; const pos = q.selectionStart; draw(); const q2 = $('#c25q'); q2.focus(); try { q2.setSelectionRange(pos, pos); } catch (e) {} };
     on(view(), '[data-f]', 'click', b => { st.f = b.dataset.f; draw(); });
     on(view(), '[data-app]', 'click', b => go('c25f', { app: b.dataset.app }));
@@ -575,7 +575,7 @@ VIEWS.c25d = async function (a) {
   const app = a.app; wideOn('Report ready'); let R = (S.c25 || {})[app]; if (!R) { loading(); try { R = await load(app); } catch (e) { fail(e.message); return; } }
   const row = R.row, D = row.ph, txt = phRemark(row, D);
   view().innerHTML = `<div class="t12 c25"><p class="sub" style="margin:0">${esc(app)}</p><h1>Report ready</h1>
-    <div class="okb" style="margin-bottom:10px">v${D.v || 1} generated. The NT, BCG and Tehsildar can now see it in TehsilOS.</div>
+    <div class="okb" style="margin-bottom:10px">v${D.v || 1} generated. The NT, BCG and Tehsildar can now see it in Daftr.</div>
     <div class="cd"><h3>1 · Upload on JanSugam ("Upload Report")</h3><div style="display:flex;gap:8px"><button class="btn12" id="pdf" style="flex:1">PDF</button><button class="btn12 gh" id="doc" style="flex:1">Word</button></div><p class="mu" style="margin-top:6px">Print, sign every page, scan with the annexures, upload.</p></div>
     <div class="cd"><h3>2 · Paste in "Patwari Report" <span class="mu">${txt.length} / ${LIM}</span></h3><div class="tx">${esc(txt)}</div><button class="btn12" id="cp" style="width:100%;margin-top:10px">Copy text</button></div>
     <div style="display:flex;gap:8px"><button class="btn12 gh" id="fl" style="flex:1">Open the file</button><button class="btn12 gh" id="hm" style="flex:1">Certificates</button></div></div>`;
@@ -589,7 +589,7 @@ VIEWS.c25d = async function (a) {
 VIEWS.c25r = async function (a) {
   const app = a.app, w = who(); wideOn('Certificate'); loading('Opening ' + app + '…');
   let R; try { R = await load(app); } catch (e) { fail(e.message); return; } if (current().name !== 'c25r') return;
-  if (!R.found) { view().innerHTML = `<div class="t12 c25"><h1>${esc(app)}</h1><div class="cd">The Patwari has not started this application in TehsilOS yet.</div></div>`; return; }
+  if (!R.found) { view().innerHTML = `<div class="t12 c25"><h1>${esc(app)}</h1><div class="cd">The Patwari has not started this application in Daftr yet.</div></div>`; return; }
   const row = R.row, fam = R.family || [], D = row.ph || {}, c = calc(D);
   const part = w === 'oq' ? '' : w; const mineOld = part ? row[part] || {} : {}, seen = (mineOld.based_on || {}).ph, ntSeen = ((row.nt || {}).based_on || {}).ph;
   const X = Object.assign({ vi: {}, docs: {}, defects: [], own: '', rec: '', why: '', rule: '', pages: '' }, mineOld); delete X.prev; delete X.based_on; if (typeof X.v === 'object') { X.vi = X.v; } delete X.v;
@@ -651,7 +651,7 @@ VIEWS.c25r = async function (a) {
     on(view(), '[data-df]', 'change', el => { const d = el.dataset.df; X.defects = X.defects.filter(x => x !== d); if (el.checked) X.defects.push(d); });
     const ret = $('#ret'); if (ret) ret.onclick = e => { const o = ($('[data-dfo]') || {}).value; const defects = X.defects.concat(has(o) ? [o.trim()] : []); if (!defects.length) return toast('Tick at least one defect', 'err');
       const M = { defects }, t = memoText(Object.assign({}, row), M);
-        openSheet(() => ({ html: `<div class="snav"><button id="x">Close</button><span></span><span></span></div><h2 class="nm">Return memo</h2><p class="mu">Send the case back on JanSugam. This memo is not saved in TehsilOS.</p><div class="tx c25" style="margin:10px 0">${esc(t)}</div><button class="btn12" id="wa" style="width:100%">Send on WhatsApp</button><button class="btn12 gh" id="mp" style="width:100%;margin-top:8px">Memo PDF</button>`,
+        openSheet(() => ({ html: `<div class="snav"><button id="x">Close</button><span></span><span></span></div><h2 class="nm">Return memo</h2><p class="mu">Send the case back on JanSugam. This memo is not saved in Daftr.</p><div class="tx c25" style="margin:10px 0">${esc(t)}</div><button class="btn12" id="wa" style="width:100%">Send on WhatsApp</button><button class="btn12 gh" id="mp" style="width:100%;margin-top:8px">Memo PDF</button>`,
           mount: el => { $('#x', el).onclick = () => closeSheet(); $('#wa', el).onclick = () => sendWA(t); $('#mp', el).onclick = ev => busy(ev.target, 'Making', () => toPDF(docMemo(row, M), fname(row, 'Return memo', 'pdf'), FOOT.memo + ' · ' + row.app_no)); } })); };
     on(view(), '#c25o', 'click', (box, ev) => { const e = { target: ev.target.closest('#cp') }; if (!e.target || e.target.disabled) return; const txt = calcOut().txt; busy(e.target, 'Saving', async () => { if (part === 'da') X.flags = daFlags(row, fam); const Y = Object.assign({}, X); delete Y.by; delete Y.at; if (part !== 'da') { delete Y.docs; delete Y.defects; delete Y.pages; } if (part !== 'nt') delete Y.vi; delete Y.v; delete Y.prev; delete Y.based_on;
       await save(app, part, Y); toast(await copyText(txt) ? 'Saved and copied – paste in JanSugam' : 'Saved', 'ok'); NAV.stack = NAV.stack.filter(x => x.name !== 'c25r' && x.name !== 'c25f'); go('c25f', { app }); }); });

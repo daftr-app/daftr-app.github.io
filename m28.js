@@ -1,4 +1,4 @@
-/* TehsilOS 12.8.0 — Meetings.
+/* Daftr 12.8.0 — Meetings.
  * Organisers (Tehsildar, DA, BCG, OQ) make the meeting, agenda and information tables; Patwaris, GQs and the NT submit
  * in the app; the organiser compiles (every figure keeps its source; a missing reply is "Not received", never zero);
  * the Tehsildar approves the brief (locked, versioned); attendance and minutes; directions go to the Directions tracker.
@@ -20,7 +20,7 @@ const X = () => window.C25X || {};
 const W28 = () => (S.boot && S.boot.m28 && S.boot.m28.who) || '';
 const org = () => W28() === 'teh' || W28() === 'org';
 const LEVEL = { DC: 'DC / ACR / SDM review', OWN: 'My review', SPECIAL: 'Special' };
-const SRC = { RESP: ['From respondents', 'b'], FID: ['From TehsilOS · Farmer ID', 'ok'], SVM: ['From TehsilOS · SVAMITVA', 'ok'], DIRS: ['Action taken · Directions', 'wt'] };
+const SRC = { RESP: ['From respondents', 'b'], FID: ['From Daftr · Farmer ID', 'ok'], SVM: ['From Daftr · SVAMITVA', 'ok'], DIRS: ['Action taken · Directions', 'wt'] };
 const TO = { PH: 'Patwaris', GQ: 'GQs', NT: 'NT' };
 const pill = (t, c) => `<span class="pill ${c || ''}">${esc(t)}</span>`;
 const css = document.createElement('style');
@@ -120,7 +120,7 @@ VIEWS.m28e = async function (a) {
               ${it.to.k === 'PH' ? `<p class="hl" style="margin-top:6px">All halqas unless you tick some.</p>${PH.map(p => `<label style="display:inline-flex;gap:6px;align-items:center;margin:4px 12px 4px 0;font-size:14px"><input type="checkbox" data-ph="${esc(p.ph_id)}" ${it.to.ph.indexOf(p.ph_id) >= 0 ? 'checked' : ''} style="width:20px;height:20px">${esc(p.name)}</label>`).join('')}` : ''}
               <div class="g2"><div><label class="f" for="i_d">Due date</label><input id="i_d" type="date" value="${esc(dd.d)}"></div><div><label class="f" for="i_h">By</label><input id="i_h" type="time" value="${esc(dd.t)}"></div></div>`
             : it.src === 'DIRS' ? `<label class="f" for="i_f">Directions of which meeting</label><select id="i_f"><option value="">– choose –</option>${PREV.map(p => `<option value="${esc(p.mtg_id)}" ${it.from === p.mtg_id ? 'selected' : ''}>${esc(p.title)} · ${dmy(p.date)}</option>`).join('')}</select>${PREV.length ? '' : '<p class="mu">No earlier meeting has issued minutes yet.</p>'}`
-            : `<div class="okb">Figures come straight from TehsilOS when the brief is made. Nobody has to fill anything.</div>`}`;
+            : `<div class="okb">Figures come straight from Daftr when the brief is made. Nobody has to fill anything.</div>`}`;
           const v = (id, f) => { const x = $(id, b); if (x) x.oninput = x.onchange = () => f(x.value); };
           v('#i_t', x => it.title = x); v('#i_w', x => it.want = x); v('#i_d', x => dd.d = x); v('#i_h', x => dd.t = x); v('#i_f', x => it.from = x);
           on(b, '[data-src] button', 'click', x => { it.src = x.dataset.v; body(); });
@@ -163,12 +163,12 @@ const signT = M => ['Tehsildar', String(M.tehsil || 'Kastigarh')];
 function docNotice(M) { const B = X().B, R = M.items.filter(i => i.src === 'RESP');
   return head(M).concat([B.p('No. ' + (M.no || '__________') + '                                                            Dated: ' + dmy(today())), B.h('MEETING NOTICE'),
     B.p(`A meeting${M.level === 'DC' && M.chair ? ' chaired by the ' + M.chair : ''} – "${M.title}" – will be held on ${dmy(M.date)}${M.time ? ' at ' + M.time : ''}${M.venue ? ' in/at ' + M.venue : ''}.${M.letter ? ' Reference: ' + M.letter + '.' : ''}`),
-    B.p('Agenda:'), B.t(['#', 'Agenda item'], M.items.map(i => [i.n, i.title]), [8, 92])]).concat(R.length ? [B.p('The officers named below shall submit the information sought in TehsilOS (Meetings) by the time shown:'),
+    B.p('Agenda:'), B.t(['#', 'Agenda item'], M.items.map(i => [i.n, i.title]), [8, 92])]).concat(R.length ? [B.p('The officers named below shall submit the information sought in Daftr (Meetings) by the time shown:'),
     B.t(['#', 'Information', 'From', 'By'], R.map(i => [i.n, i.title, TO[(i.to || {}).k || 'PH'] + ((i.to || {}).ph && i.to.ph.length ? ' (' + i.to.ph.length + ' halqas)' : ''), due(i.due)]), [8, 50, 22, 20])] : [])
     .concat([B.sig(signT(M)), B.p('Copy to: ' + [M.attend && M.attend.nt ? 'Naib Tehsildar' : '', 'BCG / Dealing Assistant', 'Office Qanungo', R.some(i => (i.to || {}).k === 'PH') ? 'All Patwaris concerned' : '', R.some(i => (i.to || {}).k === 'GQ') ? 'Girdawar Qanungos' : ''].filter(Boolean).join('; ') + '.')]); }
 function docAgenda(M) { const B = X().B; return head(M).concat([B.h('AGENDA'), B.kv([['Meeting', M.title], ['Date and time', dmy(M.date) + (M.time ? ', ' + M.time : '')], ['Venue', M.venue || ''], ['Chair', M.chair || ''], ['Reference', M.letter || '–']]),
   B.t(['#', 'Item', 'Information', 'Source'], M.items.map(i => [i.n, i.title, i.want || '', SRC[i.src][0]]), [6, 28, 46, 20])]); }
-function docProforma(M) { const B = X().B, out = head(M).concat([B.h('INFORMATION PROFORMA – ' + M.title.toUpperCase()), B.p('Meeting on ' + dmy(M.date) + '. Fill and submit in TehsilOS (Meetings), or on this sheet if TehsilOS cannot be used.')]);
+function docProforma(M) { const B = X().B, out = head(M).concat([B.h('INFORMATION PROFORMA – ' + M.title.toUpperCase()), B.p('Meeting on ' + dmy(M.date) + '. Fill and submit in Daftr (Meetings), or on this sheet if Daftr cannot be used.')]);
   M.compiled.forEach((c, k) => { const it = M.items[k]; if (c.src !== 'RESP') return; out.push(B.h(it.n + '. ' + it.title)); if (it.want) out.push(B.p(it.want)); out.push(B.p('Due: ' + due(it.due)));
     out.push(B.t(['Halqa / officer'].concat(c.cols.map(x => x.l)), c.rows.map(r => [r.name].concat(c.cols.map(() => ''))), [30].concat(c.cols.map(() => 70 / c.cols.length)))); });
   out.push(B.sig(['Signature: ____________________', 'Name: ____________________', 'Date: __________'])); return out; }
@@ -177,7 +177,7 @@ function docBrief(M, snap) { const B = X().B, br = M.brief || {}, comp = snap ? 
     ['Status', snap ? 'Approved by the Tehsildar – v' + snap.v + ' on ' + String(snap.at).slice(0, 16) : 'DRAFT – not approved by the Tehsildar']])]);
   items.forEach((it, k) => { const t = ctab(comp[k]); out.push(B.h(it.n + '. ' + it.title)); if (it.want) out.push(B.small(it.want));
     if (t.head.length) out.push(B.t(t.head, t.rows.concat(t.tot ? [t.tot] : []), t.head.map((h, i) => i ? 70 / Math.max(1, t.head.length - 1) : 30)));
-    out.push(B.small('Source: ' + (it.src === 'RESP' ? 'replies in TehsilOS. ' + t.foot : t.foot))); (t.edits || []).forEach(e => out.push(B.small('Changed by compiler – ' + e)));
+    out.push(B.small('Source: ' + (it.src === 'RESP' ? 'replies in Daftr. ' + t.foot : t.foot))); (t.edits || []).forEach(e => out.push(B.small('Changed by compiler – ' + e)));
     if (it.points) out.push(B.p('Points: ' + it.points)); });
   out.push(B.sig(signT(M))); return out; }
 function docMinutes(M) { const B = X().B, mn = M.minutes || {}, A = M.att || {}, P = M.people || [], nm = s => P.filter(p => A[p.user_id] === s).map(p => p.name + ' (' + p.desig + ')').join(', ') || '–';
@@ -186,7 +186,7 @@ function docMinutes(M) { const B = X().B, mn = M.minutes || {}, A = M.att || {},
     B.p(mn.text || ''), B.h('Directions'), B.t(['#', 'Direction', 'By', 'Due'], (mn.dirs || []).map((d, i) => [i + 1, d.text, (P.find(p => p.user_id === d.to_user) || {}).name || '', dmy(d.due)]), [6, 58, 20, 16]), B.sig(signT(M))]); }
 function docATR(M) { const B = X().B; return head(M).concat([B.h('ACTION TAKEN REPORT – ' + M.title.toUpperCase()), B.p('Directions of the meeting held on ' + dmy(M.date) + ', as on ' + dmy(today()) + ':'),
   B.t(['#', 'Direction', 'With', 'Due', 'Status'], (M.dirs || []).map((d, i) => [i + 1, d.text, d.to, String(d.due).slice(0, 10), d.status === 'DONE' ? 'Done ' + dmy(String(d.done_at).slice(0, 10)) + (d.note ? ' – ' + d.note : '') : d.status === 'OPEN' ? 'Open' : d.status]), [6, 46, 16, 12, 20]), B.sig(signT(M))]); }
-const FT = M => 'TehsilOS · Meetings · ' + (M.no || M.mtg_id);
+const FT = M => 'Daftr · Meetings · ' + (M.no || M.mtg_id);
 const fn = (M, k, e) => `${k} – ${M.title} – ${dmy(M.date)}.${e}`.replace(/[\/\\:]/g, '-');
 async function make(M, kind, ext, snap) {
   const f = { notice: ['Meeting notice', docNotice], agenda: ['Agenda', docAgenda], proforma: ['Information proforma', docProforma], brief: [snap ? 'Brief v' + snap.v : 'Brief DRAFT', M2 => docBrief(M2, snap)], minutes: ['Minutes', docMinutes], atr: ['Action taken report', docATR] }[kind];
@@ -219,7 +219,7 @@ VIEWS.m28m = async function (a) {
         ${names.length > 1 ? '<button class="btn12" id="ra" style="width:100%;margin-top:10px">Remind all on WhatsApp</button>' : ''}</div>
       <div class="cd"><h3>Received</h3>${R.map(c => { const it = M.items.find(i => i.item_id === c.item_id); return `<div class="it"><b style="flex:none;width:18px">${it.n}</b><div style="flex:1"><b>${esc(it.title)}</b><div class="mu">${c.got} of ${c.of}${c.rows.filter(r => r.got).length ? ' · ' + c.rows.filter(r => r.got).map(r => r.name.replace(/^Patwari /, '')).join(', ') : ''}</div></div></div>`; }).join('') || '<p class="mu">No item asks the staff.</p>'}</div>`;
     }
-  const remText = (n, its) => `${n}: please submit in TehsilOS → Meetings the information for "${M.title}" (${dmy(M.date)}): ${its.map(i => i.n + '. ' + i.title + ' – due ' + due(i.due)).join('; ')}.`;
+  const remText = (n, its) => `${n}: please submit in Daftr → Meetings the information for "${M.title}" (${dmy(M.date)}): ${its.map(i => i.n + '. ' + i.title + ' – due ' + due(i.due)).join('; ')}.`;
   function brief() {
     const b = M.brief || {}, snap = b.snap;
     const st = b.status === 'APPROVED' ? `<div class="okb">Approved v${b.v} by ${esc(b.approved_by || '')} · ${String(b.approved_at).slice(0, 16)}. Locked.${b.note ? ' Note: ' + esc(b.note) : ''}</div>`
@@ -259,7 +259,7 @@ VIEWS.m28m = async function (a) {
     clk('#ed', () => go('m28e', { id: M.mtg_id }));
     clk('#snd', e => busy(e.target, 'Sending', async () => { set(await api('mtg28Send', { mtg_id: M.mtg_id }, 60000)); toast('Requests sent'); }));
     on(view(), '[data-doc]', 'click', b => busy(b, 'Making', () => make(M, b.dataset.doc, b.dataset.e)));
-    clk('#wa', () => sendWA(`${M.level === 'DC' ? 'Meeting' : 'Meeting'}: ${M.title}\n${nice(M.date)}${M.time ? ', ' + M.time : ''}${M.venue ? '\n' + M.venue : ''}\nNo. ${M.no}\n\nAgenda:\n${M.items.map(i => i.n + '. ' + i.title).join('\n')}${M.items.some(i => i.src === 'RESP') ? '\n\nSubmit the information asked from you in TehsilOS → Meetings by the due time.' : ''}`));
+    clk('#wa', () => sendWA(`${M.level === 'DC' ? 'Meeting' : 'Meeting'}: ${M.title}\n${nice(M.date)}${M.time ? ', ' + M.time : ''}${M.venue ? '\n' + M.venue : ''}\nNo. ${M.no}\n\nAgenda:\n${M.items.map(i => i.n + '. ' + i.title).join('\n')}${M.items.some(i => i.src === 'RESP') ? '\n\nSubmit the information asked from you in Daftr → Meetings by the due time.' : ''}`));
     on(view(), '[data-rem]', 'click', b => { const n = b.dataset.rem, its = M.items.filter((it, k) => M.compiled[k].src === 'RESP' && M.compiled[k].rows.some(r => r.name === n && !r.got)); sendWA(remText(n, its)); });
     clk('#ra', () => { const L = []; M.compiled.forEach((c, k) => { if (c.src === 'RESP') c.rows.filter(r => !r.got).forEach(r => { let x = L.find(y => y.n === r.name); if (!x) L.push(x = { n: r.name, its: [] }); x.its.push(M.items[k]); }); }); sendWA(L.map(x => remText(x.n, x.its)).join('\n\n')); });
     on(view(), '[data-pt]', 'input', el => { pts[el.dataset.pt] = el.value; });
@@ -325,7 +325,7 @@ const MODS = [['SCHEMES', [['home', 'Farmer ID', 'Agristack buckets, camps, 4:30
 VIEWS.mods28 = async function () {
   wideOn('All modules'); const teh = role() === 'ADMIN', rk = (window.T12X && window.T12X.rk29 && window.T12X.rk29()) || '', field = rk === 'gq' || rk === 'oq';
   const hide = { camps10: field, ins19: rk === 'gq', ppl83: field, users: ['ADMIN', 'DA'].indexOf(role()) < 0, svm12: !(window.T12X && window.T12X.svmOn && window.T12X.svmOn()), dir14: !teh && rk !== 'nt' && rk !== 'da' };
-  view().innerHTML = `<div class="t12 c25 m28"><p class="sub" style="margin:0">TehsilOS</p><h1>All modules</h1>
+  view().innerHTML = `<div class="t12 c25 m28"><p class="sub" style="margin:0">Daftr</p><h1>All modules</h1>
     ${MODS.map(g => { const L = g[1].filter(m => m[0] ? !hide[m[0]] && (m[0] !== 'm28' || W28()) && (m[0] !== 'c25' || !!(window.C25X && window.C25X.who && window.C25X.who())) : teh); if (!L.length) return '';
       return `<div class="cd"><p class="mu" style="margin:0 0 4px;font-weight:700;letter-spacing:.3px;font-size:12px">${g[0]}</p>${L.map(m => `<button class="row" ${m[0] ? `data-g="${m[0]}"` : 'disabled'} style="width:100%;${m[0] ? '' : 'opacity:.6'}"><span>${esc(m[1])}<small>${esc(m[2])}</small></span><span>${m[0] ? '›' : pill('Soon', '')}</span></button>`).join('')}</div>`; }).join('')}
     ${teh ? '<p class="hint">Only you see the modules marked Soon.</p>' : ''}</div>`;

@@ -44,12 +44,50 @@ st.textContent = 'html.emb30 #bar,html.emb30 #nav10,html.emb30 #bnav,html.emb30 
   + 'html.emb30 body,html.emb30 body.ui26{padding:0!important;margin:0!important}html.emb30 #view{padding-top:0!important;margin-left:0!important;padding-left:0!important;padding-bottom:24px!important;max-width:none!important}@media (max-width:899px){html.emb30 #view{padding-bottom:110px!important}}'
   + '@media (max-width:899px){html.emb30 #task7{top:8px!important;bottom:auto!important;z-index:99}}' + 'html.emb30 body.ui26 #view{margin-left:0!important;padding-left:0!important}@media (min-width:900px){html.emb30 body.ui26 #view,html.emb30 #view{margin-left:0!important}}';
 document.head.appendChild(st);
+/* 16.4 step 5: the older screens in the new look (Inter, navy, white cards with a hairline, chips, one title in the top bar) */
+const st16 = document.createElement('style');
+st16.textContent = [
+ "@font-face{font-family:Inter;font-weight:400;font-display:swap;src:url(fonts/inter-400.woff2) format('woff2')}@font-face{font-family:Inter;font-weight:500;font-display:swap;src:url(fonts/inter-500.woff2) format('woff2')}@font-face{font-family:Inter;font-weight:600;font-display:swap;src:url(fonts/inter-600.woff2) format('woff2')}@font-face{font-family:Inter;font-weight:700;font-display:swap;src:url(fonts/inter-700.woff2) format('woff2')}@font-face{font-family:'Source Serif 4';font-weight:600;font-display:swap;src:url(fonts/serif-600.woff2) format('woff2')}",
+ "html.emb30[class]{--ac:#0F2A4A}","html.emb30 .sheet-in button{max-width:100%;white-space:normal;text-align:left}",
+ "html.emb30 body{background:#F3F5F8!important;color:#14202E}",
+ "html.emb30 #view,html.emb30 #view button,html.emb30 #view input,html.emb30 #view select,html.emb30 #view textarea,html.emb30 .sheet-in,html.emb30 .sheet-in button{font-family:Inter,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif!important}",
+ "html.emb30 #view .t12 h1,html.emb30 #view .tp10 b{font-family:'Source Serif 4',Georgia,serif!important;font-weight:600!important;color:#14202E!important}",
+ /* cards */
+ "html.emb30 #view .t12 .cd,html.emb30 #view .pd10 .c10{background:#fff!important;border:1px solid #DCE2EA!important;border-radius:12px!important;box-shadow:none!important}",
+ "html.emb30 #view .pd10 .h10 h2,html.emb30 #view .t12 .cd h3{font-size:14px!important;font-weight:600!important;color:#14202E!important}",
+ /* tabs as chips */
+ "html.emb30 #view .t12 .seg{display:flex!important;flex-wrap:wrap;gap:8px!important;border:0!important;background:none!important;overflow:visible!important}",
+ "html.emb30 #view .t12 .seg button{flex:0 0 auto!important;min-height:36px!important;padding:0 14px!important;border-radius:999px!important;border:1px solid #DCE2EA!important;background:#fff!important;color:#14202E!important;font-weight:500!important;font-size:13px!important}",
+ "html.emb30 #view .t12 .seg:not(.g):not(.r) button.on{background:#0F2A4A!important;border-color:#0F2A4A!important;color:#fff!important}",
+ "html.emb30 #view .t12 .seg.g button.on{background:#E6F4EA!important;border-color:#15803D!important;color:#15803D!important}html.emb30 #view .t12 .seg.r button.on{background:#FDECEC!important;border-color:#B91C1C!important;color:#B91C1C!important}",
+ /* buttons: navy, one shape */
+ "html.emb30 #view .btn12:not(.gh),html.emb30 #view .b1w,html.emb30 .sheet-in .btn-primary,html.emb30 #view .btn-primary{background:#0F2A4A!important;color:#fff!important;border-radius:12px!important;font-weight:600!important;font-size:15px!important;min-height:48px;box-shadow:none!important}",
+ "html.emb30 #view .btn12.gh{background:#fff!important;color:#14202E!important;border:1px solid #DCE2EA!important;border-radius:12px!important;font-weight:600!important}",
+ "html.emb30 #view .pd10 > .tp10 .b1w{width:auto!important;flex:none;padding:0 18px!important;min-height:44px!important}html.emb30 #view .b1w[disabled],html.emb30 #view .btn12[disabled]{background:#CAD4DC!important;color:#5B6778!important}",
+ /* status labels */
+ "html.emb30 #view .st14{font-weight:600!important;font-size:11px!important}html.emb30 #view .st14.r{background:#FDECEC!important;color:#B91C1C!important}html.emb30 #view .st14.a{background:#FEF3E2!important;color:#B45309!important}html.emb30 #view .st14.g{background:#E6F4EA!important;color:#15803D!important}",
+ "html.emb30 #view .dl14{padding:11px 0!important;border-bottom:1px solid #EEF1F5!important}html.emb30 #view .dl14:last-child{border-bottom:0!important}html.emb30 #view .dl14.late b{color:#14202E!important}html.emb30 #view .dl14 b{font-weight:600!important;font-size:14px}html.emb30 #view .dl14 small{color:#5B6778!important;font-size:12px}",
+ "html.emb30 #view .t12 button.cd{padding:12px 14px!important}html.emb30 #view .t12 .mu,html.emb30 #view .t12 .sub,html.emb30 #view .hint{color:#5B6778!important}",
+ /* figure tiles as one strip (up to 4) */
+ "html.emb30 #view .t12 > .g2:not(:has(> :nth-child(5))){display:grid!important;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);grid-template-columns:none!important;gap:0!important;background:#fff;border:1px solid #DCE2EA;border-radius:12px;overflow:hidden}",
+ "html.emb30 #view .t12 > .g2:not(:has(> :nth-child(5))) > .k{background:none!important;border:0!important;border-right:1px solid #EEF1F5!important;border-radius:0!important;box-shadow:none!important;padding:10px!important;min-height:0!important}",
+ "html.emb30 #view .t12 > .g2:not(:has(> :nth-child(5))) > .k:last-child{border-right:0!important}html.emb30 #view .t12 > .g2 > .k b{font-size:20px!important;font-weight:700!important;line-height:1.2}html.emb30 #view .t12 > .g2 > .k span{font-size:11.5px!important;line-height:1.25;color:#5B6778!important}",
+ /* phone: the title is in the top bar */
+ "@media (max-width:899px){html.emb30 #view .t12{padding:14px 14px 20px!important}html.emb30 #view .dup30,html.emb30 #view .pd10 > .tp10 > span{display:none!important}html.emb30 #view .pd10{padding:14px 14px 20px!important;gap:12px!important}html.emb30 #view .pd10 > .tp10{justify-content:flex-end}html.emb30 #view .pd10 > .tp10 .b1w{width:auto;min-height:40px!important;padding:0 16px}}"
+].join('');
+document.head.appendChild(st16);
+
 const post = m => { try { parent.postMessage(m, location.origin); } catch (e) {} };
 const NATIVE = { tos12: 1, inbox12: 1, mods28: 1, users: 1, staff94: 1, pin: 'os-pin' };
 S.t12Landed = 1;
 let gotGo = false, hadSession = false, readySent = false;
 function ready() { if (!readySent) { readySent = true; post({ cmd: 'ready' }); } }
-function titleOut() { const t = $('#title'); let x = ''; if (t) { const n = t.firstChild; x = (n && n.nodeType === 3 ? n.textContent : n ? n.textContent : '') || t.textContent; } x = String(x).trim(); if (!x || x === 'TehsilOS') { const h = $('#view h1'); if (h) x = h.textContent.trim().slice(0, 40); }
+const NAME16 = { dir14: 'Directions', m28: 'Other meetings', svm12: 'SVAMITVA', c25: 'Certificates' };
+function titleOut() { const c16 = current(); const t = $('#title'); let x = ''; if (t) { const n = t.firstChild; x = (n && n.nodeType === 3 ? n.textContent : n ? n.textContent : '') || t.textContent; } x = String(x).trim(); if (!x || x === 'TehsilOS') { const h = $('#view h1'); if (h) x = h.textContent.trim().slice(0, 40); }
+  if (c16 && NAME16[c16.name] && NAV.stack.length === 1) x = NAME16[c16.name];
+  try { const top = NAV.stack.length === 1 && c16 && NAME16[c16.name]; $$('#view .t12 > h1').forEach((h, i) => { const dup = (i === 0 && top) || h.textContent.trim() === x; h.classList.toggle('dup30', !!dup); const p = h.previousElementSibling; if (p && p.matches('p.sub') && !p.previousElementSibling) p.classList.toggle('dup30', !!dup); }); } catch (e) {}
+  try { $$('#view .t12 > p.sub').forEach(p => { if (/^TEHSILOS\b/i.test(p.textContent)) p.textContent = p.textContent.replace(/^TEHSILOS/i, 'DAFTR'); }); } catch (e) {}
+  if (c16 && c16.name === 'dir14') { const b = $('#dn14'); if (b && b.textContent.trim() === 'Direct') b.textContent = '+ Give a direction'; }
   post({ cmd: 'title', title: x, depth: NAV.stack.length }); }
 
 const _go = go;
@@ -64,7 +102,9 @@ render = async function () {
 };
 VIEWS.login = function () { $('#view').innerHTML = ''; if (hadSession || gotGo) post({ cmd: S.session ? 'logout' : 'expired' }); ready(); };
 try { afterLoginCards = function () {}; } catch (e) {}
-try { upd83 = function () {}; } catch (e) {}   // the shell shows the update banner
+try { upd83 = function () {}; } catch (e) {}
+/* 16.4: the older app's one-time "What's new" sheets describe changes from months ago; inside the new app they only get in the way */
+try { const _os16 = openSheet; openSheet = function (f) { try { const o = typeof f === 'function' ? f() : f; if (o && /<h2 class="nm">(What’s new|New: the register|Naya)/.test(String(o.html || ''))) return; } catch (e) {} return _os16.apply(this, arguments); }; } catch (e) {}   // the shell shows the update banner
 try { needPin = function () { return false; }; } catch (e) {}
 
 window.addEventListener('message', e => {
