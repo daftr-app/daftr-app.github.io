@@ -76,7 +76,7 @@ async function make(k) {
     tbl(d, d.lastAutoTable.finalY + 14, ['Patwar Halqa', 'Patwari'], H.halqas.map(h => [h.name, h.patwari]));
     tbl(d, d.lastAutoTable.finalY + 14, ['Staff with a login', 'Designation', 'Role', 'Mobile'], H.staff.map(s => [s.name, s.designation, s.role, s.mobile]));
     d.addPage(); title(d, 'How the app runs', '');
-    tbl(d, 70, ['What', 'How'], [['App', 'tehsildarkastigarhdoda.github.io/farmerid/app.html (front end on GitHub; private server code in the tehsilos-server repository)'], ['Data', 'One Google Sheet on the office Gmail; daily copy kept for 30 days in Drive ("TehsilOS backups")'],
+    tbl(d, 70, ['What', 'How'], [['App', 'daftr-app.github.io (front end on GitHub; private server code in the tehsilos-server repository)'], ['Data', 'One Google Sheet on the office Gmail; daily copy kept for 30 days in Drive ("TehsilOS backups")'],
       ['Hourly', 'DA uploads the portal unclaimed list of each village; the app merges it (Patwari marks kept, gone = ID made)'], ['Portal reports', 'When the DC office gives the full set: Home → More → Portal reports upload; the portal is always taken as right'],
       ['Patwaris', 'Register screen: mark a reason for every unclaimed owner (offline works); Farmer ID lookup'], ['Reports', 'Daily report (4:30 PM day), Insights and lists, ACR register, SVAMITVA'],
       ['Logins', 'Home → More → People; new PIN 1234 on first login; the Tehsildar resets PINs'], ['Update the server', 'Paste Code.gs in Apps Script → Deploy → Manage deployments → Edit → New version']]);
