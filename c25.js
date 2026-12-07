@@ -43,7 +43,7 @@ const appOk = s => /^JK-[A-Z]+-[A-Z]+\/\d{4}\/\d+$/.test(s);
 
 /* ---------- language ---------- */
 const LANGS = [['en', 'English'], ['hi', 'Hinglish'], ['ur', 'اردو']];
-let lang = (() => { try { return localStorage.getItem('c25lang') || ''; } catch (e) { return ''; } })() || (who() === 'ph' ? 'hi' : 'en');
+let lang = (() => { try { return localStorage.getItem('c25lang') || ''; } catch (e) { return ''; } })() || 'en';
 const T = a => !a ? '' : typeof a === 'string' ? a : (a[{ en: 0, hi: 1, ur: 2 }[lang]] || a[0]);
 const tl = a => { const s = T(a); return lang === 'ur' && a && a[2] ? `<span dir="rtl" lang="ur" style="display:block;text-align:right;font-size:14px;line-height:1.7">${esc(s)}</span>` : esc(s); };
 
