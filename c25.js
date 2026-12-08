@@ -54,12 +54,12 @@ css.textContent = `.c25 .cd h3{margin:0 0 6px}.c25 .f{display:block;font-size:13
 .c25 textarea{min-height:80px;resize:vertical}.c25 .g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.c25 .g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .c25 .rw{border-top:1px solid #F0EBE5;padding:8px 0}.c25 .rw:first-child{border-top:0}.c25 .err{background:#FBE9E7;color:#A1261B;border-radius:10px;padding:8px 10px;font-size:13px;font-weight:700;margin-top:6px}
 .c25 .wrn{background:#FFF4DC;color:#6B4400;border-radius:10px;padding:8px 10px;font-size:13px;font-weight:700;margin-top:6px}.c25 .okb{background:#E6F2EA;color:#1F6B42;border-radius:10px;padding:8px 10px;font-size:13px;font-weight:700;margin-top:6px}
-.c25 .seg{display:flex;gap:6px;flex-wrap:wrap}.c25 .seg button{flex:1;min-height:42px;border-radius:10px;border:1.5px solid #CFC7BE;background:#fff;font:800 13.5px Nunito,system-ui,sans-serif;color:#1E2226;padding:0 8px}
-.c25 .seg button.on{border:2px solid #9A3F1C;background:#FBEFE9;color:#7A3014}.c25 .seg.g button.on{border-color:#1F6B42;background:#E6F2EA;color:#1F6B42}.c25 .seg.r button.on{border-color:#A1261B;background:#FBE9E7;color:#A1261B}
-.c25 .bar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:8px 0 2px}.c25 .bar i{height:6px;border-radius:3px;background:#E3DBD2}.c25 .bar i.d{background:#1F6B42}.c25 .bar i.c{background:#9A3F1C}
-.c25 .lg{display:flex;gap:4px}.c25 .lg button{min-height:32px;padding:0 9px;border-radius:8px;border:1.5px solid #CFC7BE;background:#fff;font:800 12px Nunito,system-ui,sans-serif;color:#1E2226}.c25 .lg button.on{border:2px solid #9A3F1C;background:#FBEFE9;color:#7A3014}
+.c25 .seg{display:flex;gap:6px;flex-wrap:wrap}.c25 .seg button{flex:1;min-height:42px;border-radius:10px;border:1.5px solid #D5DCE5;background:#fff;font:800 13.5px Nunito,system-ui,sans-serif;color:#1E2226;padding:0 8px}
+.c25 .seg button.on{border:2px solid #0F2A4A;background:#FBEFE9;color:#7A3014}.c25 .seg.g button.on{border-color:#1F6B42;background:#E6F2EA;color:#1F6B42}.c25 .seg.r button.on{border-color:#A1261B;background:#FBE9E7;color:#A1261B}
+.c25 .bar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:8px 0 2px}.c25 .bar i{height:6px;border-radius:3px;background:#E4E8EE}.c25 .bar i.d{background:#1F6B42}.c25 .bar i.c{background:#0F2A4A}
+.c25 .lg{display:flex;gap:4px}.c25 .lg button{min-height:32px;padding:0 9px;border-radius:8px;border:1.5px solid #D5DCE5;background:#fff;font:800 12px Nunito,system-ui,sans-serif;color:#1E2226}.c25 .lg button.on{border:2px solid #0F2A4A;background:#EAF0F8;color:#0F2A4A}
 .c25 .tx{background:#F7F4F0;border-radius:12px;padding:10px 12px;font-size:13.5px;line-height:1.55;white-space:pre-wrap;word-break:break-word}
-.c25 .mu{font-size:12.5px;color:#5B6168}.c25 .del{border:0;background:none;color:#A1261B;font-weight:800;font-size:13px;padding:4px 0}.c25 .add{border:1.5px dashed #CFC7BE;background:#fff;border-radius:12px;width:100%;min-height:42px;font:800 14px Nunito,system-ui,sans-serif;color:#1E2226;margin-top:8px}
+.c25 .mu{font-size:12.5px;color:#5B6168}.c25 .del{border:0;background:none;color:#A1261B;font-weight:800;font-size:13px;padding:4px 0}.c25 .add{border:1.5px dashed #D5DCE5;background:#fff;border-radius:12px;width:100%;min-height:42px;font:800 14px Nunito,system-ui,sans-serif;color:#1E2226;margin-top:8px}
 .c25 .ft{display:flex;gap:10px;padding:4px 0 12px}.c25 .ft .btn12{flex:1}
 .c25 table.tt{width:100%;border-collapse:collapse;font-size:13px}.c25 table.tt td,.c25 table.tt th{border-top:1px solid #F0EBE5;padding:6px 4px;text-align:left;vertical-align:top}.c25 .pill{white-space:nowrap}
 .pwn95{grid-template-columns:none!important;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
@@ -444,7 +444,7 @@ VIEWS.c25 = async function () {
       inp.oninput = () => { const a = normApp(inp.value), s = svc(svcOf(a)); sv.innerHTML = !a ? 'Paste from JanSugam.' : !appOk(a) ? '<span style="color:#A1261B">Format: JK-REV-EWS/2026/24523</span>' : s ? `<b style="color:#1F6B42">${esc(s.name)} · ${s.pf}</b>${s.live ? '' : ' – proforma comes in the next update'}` : 'New prefix – you will choose the service once.'; };
       $('#c25go').onclick = async () => { const app = normApp(inp.value); if (!appOk(app)) return toast('Format: JK-REV-EWS/2026/24523', 'err');
         let code = svcOf(app); if (!code) { code = await pickSvc(app); if (!code) return; }
-        if (!svc(code).live) return info(svc(code).name + ': the proforma comes in the next update. Use Blank proformas for now.');
+        if (!svc(code).live) return info(svc(code).name + ': the proforma comes in a later update. Use Blank proformas for now.');
         go('c25p', { app, i: 0 }); }; }
   }
   draw();
@@ -543,8 +543,9 @@ VIEWS.c25p = async function (a) {
       <button type="button" class="add" data-add="encl">+ Add enclosure</button><p class="mu" style="margin-top:6px">Total pages: <b>${c.pages}</b></p></div>`;
   }
   const hp = c => `<div class="okb">Built-up ${N(c.built)} sq ft${c.built >= 1000 ? ' – <span style="color:#A1261B">above 1000</span>' : ''} · plot ${N(c.plotFt)} sq ft = ${N(Math.round(c.plotYd))} sq yd (limit ${c.plotLim})</div>`;
+  const shown18 = new Set();   // 18.0.1: a part's checklist shows once the person has been through it, not before they type
   function draw() {
-    const E = errs(i, D), AE = allErrs(D);
+    const E = shown18.has(i) ? errs(i, D) : [], AE = allErrs(D);
     view().innerHTML = `<div class="t12 c25"><p class="sub" style="margin:0">${esc(app)}${row.ph_name ? ' · Halqa ' + esc(row.ph_name) : ''}</p><h1 style="margin-bottom:2px">${esc(D.name || 'EWS report')}</h1>
       ${newV ? `<div class="wrn" style="margin-bottom:10px">New version v${Number(row.ph.v || 1) + 1}. v${row.ph.v || 1} stays in the file until you generate this one.</div>` : ''}
       <div class="bar">${PARTS.map((p, k) => `<i class="${k === i ? 'c' : AE[k].length ? '' : 'd'}"></i>`).join('')}</div>
@@ -559,13 +560,13 @@ VIEWS.c25p = async function (a) {
     on(view(), '[data-add]', 'click', b => { const k = b.dataset.add; D[k] = D[k] || []; D[k].push(k === 'fam' ? { rel: '' } : {}); keep(); draw(); });
     on(view(), '[data-del]', 'click', b => { const p = b.dataset.del.split('.'); D[p[0]].splice(Number(p[1]), 1); keep(); draw(); });
     $('#c25model').onclick = e => busy(e.target, 'Making', () => toPDF(docPH(MODEL.row, MODEL.D, { model: 1 }), 'MODEL SAMPLE – EWS Patwari report.pdf', FOOT.ph + ' · MODEL SAMPLE – NOT A REAL CASE'));
-    $('#c25b').onclick = e => { if (i) { i--; draw(); window.scrollTo(0, 0); } else busy(e.target, 'Saving', async () => { await save(app, 'ph', D, false); toast('Draft saved'); }); };
-    $('#c25n').onclick = e => { if (i < 6) { i++; draw(); window.scrollTo(0, 0); save(app, 'ph', D, false).catch(() => {}); return; }
-      const bad = AE.map((x, k) => x.length ? k : -1).filter(k => k >= 0); if (bad.length) { i = bad[0]; draw(); window.scrollTo(0, 0); return toast('Fix part ' + (i + 1) + ' first', 'err'); }
+    $('#c25b').onclick = e => { if (i) { shown18.add(i); i--; draw(); window.scrollTo(0, 0); } else busy(e.target, 'Saving', async () => { await save(app, 'ph', D, false); toast('Draft saved'); }); };
+    $('#c25n').onclick = e => { shown18.add(i); if (i < 6) { i++; draw(); window.scrollTo(0, 0); save(app, 'ph', D, false).catch(() => {}); return; }
+      const bad = AE.map((x, k) => x.length ? k : -1).filter(k => k >= 0); if (bad.length) { bad.forEach(k => shown18.add(k)); i = bad[0]; draw(); window.scrollTo(0, 0); return toast('Fix part ' + (i + 1) + ' first', 'err'); }
       busy(e.target, 'Generating', async () => { D.incTotal = calc(D).incTotal; D.famCount = calc(D).inFam.length; await save(app, 'ph', D, true); try { kdel('c25:' + app); } catch (x) {} go('c25d', { app }); }); };
   }
   function live() { const c = calc(D), t = $('#c25tot'), l = $('#c25land'), h = $('#c25hp'); if (t) t.textContent = `Total FY ${c.fy}: ₹${N(c.incTotal)} (${words(c.incTotal)})`; if (l) l.textContent = `Total ${r2(c.landK)} kanal = ${r2(c.acres)} acre`; if (h) h.innerHTML = hp(c);
-    const E = errs(i, D); $('#c25e').innerHTML = E.map(e => `<div class="err">${tl(e)}</div>`).join(''); }
+    const E = shown18.has(i) ? errs(i, D) : []; $('#c25e').innerHTML = E.map(e => `<div class="err">${tl(e)}</div>`).join(''); }
   if (calc(D).allOk === false && D.rec === 'R') D.rec = 'N';
   draw();
 };
@@ -667,7 +668,7 @@ VIEWS.c25b = async function () {
   const kinds = [['ph', 'Patwari'], ['nt', 'NT'], ['gq', 'GQ'], ['da', 'BCG'], ['model', 'Model sample']];
   view().innerHTML = `<div class="t12 c25"><h1>Blank proformas</h1><p class="sub">Any service · no Application No. needed</p><input id="q" type="search" placeholder="Search – e.g. EWS, domicile" aria-label="Search service">
     <div class="cd" id="lst" style="margin-top:10px">${SVC.map(s => `<div class="rw" data-s="${esc(s.name.toLowerCase() + ' ' + s.code.toLowerCase())}"><div style="font-weight:800;font-size:14.5px">${esc(s.name)} <span class="pill ${s.live ? 'ok' : 'wt'}">${s.pf}</span></div>
-      ${s.live ? `<div class="seg" style="margin-top:6px">${kinds.map(k => `<button type="button" data-k="${k[0]}">${k[1]}</button>`).join('')}</div><div style="display:flex;gap:8px;margin-top:6px"><button class="btn12" data-f="pdf" style="flex:1">PDF</button><button class="btn12 gh" data-f="doc" style="flex:1">Word</button></div>` : '<div class="mu">Comes in the next update.</div>'}</div>`).join('')}</div></div>`;
+      ${s.live ? `<div class="seg" style="margin-top:6px">${kinds.map(k => `<button type="button" data-k="${k[0]}">${k[1]}</button>`).join('')}</div><div style="display:flex;gap:8px;margin-top:6px"><button class="btn12" data-f="pdf" style="flex:1">PDF</button><button class="btn12 gh" data-f="doc" style="flex:1">Word</button></div>` : '<div class="mu">Comes in a later update.</div>'}</div>`).join('')}</div></div>`;
   let kind = w === 'gq' ? 'gq' : w === 'da' ? 'da' : w === 'nt' ? 'nt' : 'ph';
   const mark = () => $$('[data-k]', view()).forEach(b => b.classList.toggle('on', b.dataset.k === kind)); mark();
   on(view(), '[data-k]', 'click', b => { kind = b.dataset.k; mark(); });
