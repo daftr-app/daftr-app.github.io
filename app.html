@@ -3,6 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script>/* 16.5: draw at the designed size (390 wide) even when the phone's text or display size is set large.
+   A large setting makes Chrome zoom the page, so it gets a narrow width (about 313 at 127%) and everything wraps.
+   On a touch phone narrower than 360, ask the browser for a 390-wide page and let it fit that to the screen. */
+(function () { try {
+  var m = document.querySelector('meta[name=viewport]'), D = 'width=device-width, initial-scale=1, viewport-fit=cover';
+  var fit = function () { if (!window.matchMedia || !matchMedia('(pointer:coarse)').matches) return;
+    m.setAttribute('content', D);
+    requestAnimationFrame(function () { var w = window.innerWidth; if (w && w < 360 && w < window.innerHeight) m.setAttribute('content', 'width=390, viewport-fit=cover'); }); };
+  fit(); window.addEventListener('orientationchange', function () { setTimeout(fit, 300); });
+} catch (e) {} })();</script>
 <meta name="theme-color" content="#0F2A4A">
 <title>Daftr</title>
 <link rel="manifest" href="manifest.json">
@@ -13,13 +23,13 @@
 <link rel="preload" href="fonts/inter-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/inter-600.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/serif-600.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="os/app.css?v=16.5.0">
+<link rel="stylesheet" href="os/app.css?v=16.5.1">
 <script>/* old links (?board=, ?practice) open the older app */ if (/[?&](board|practice)\b/.test(location.search)) location.replace('legacy.html' + location.search + location.hash);</script>
 </head>
 <body>
 <div id="sp30"><i>D</i><b>Daftr</b><small>Tehsil office</small></div>
 <script>setTimeout(function(){var s=document.getElementById("sp30");if(s)s.remove()},9000)</script>
 <noscript>Daftr needs JavaScript.</noscript>
-<script type="module" src="os/app.js?v=16.5.0"></script>
+<script type="module" src="os/app.js?v=16.5.1"></script>
 </body>
 </html>
