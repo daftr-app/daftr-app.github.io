@@ -196,7 +196,8 @@ async function make(M, kind, ext, snap) {
 /* ---------- 3. the meeting (organisers, Tehsildar) ---------- */
 VIEWS.m28m = async function (a) {
   wideOn('Meeting'); loading();
-  let M; try { M = (await getMtg(a.id)).mtg; } catch (e) { fail(e.message); return; } if (current().name !== 'm28m') return;
+  let M; try { M = (await getMtg(a.id)).mtg; } catch (e) { fail(e.message); return; } if (['m28m', 'm28x'].indexOf(current().name) < 0) return;
+  if (a.t) S.m28t = { id: a.id, t: a.t };   // 18.0.3: opened on a chosen part from the meeting's page
   const teh = W28() === 'teh', tab = S.m28t && S.m28t.id === a.id ? S.m28t : (S.m28t = { id: a.id, t: M.brief.status === 'SENT' && teh ? 'brief' : M.status === 'DRAFT' ? 'agenda' : M.minutes.issued_at ? 'minutes' : 'replies' });
   const set = R => { M = R.mtg; S.m28L = null; draw(); };
   const pts = {}; M.items.forEach(i => pts[i.item_id] = i.points || '');

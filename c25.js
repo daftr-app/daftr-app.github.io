@@ -441,7 +441,7 @@ VIEWS.c25 = async function () {
     on(view(), '[data-app]', 'click', b => go('c25f', { app: b.dataset.app }));
     on(view(), '[data-go]', 'click', b => go(b.dataset.go, {}));
     const inp = $('#c25app'); if (inp) { const sv = $('#c25sv');
-      inp.oninput = () => { const a = normApp(inp.value), s = svc(svcOf(a)); sv.innerHTML = !a ? 'Paste from JanSugam.' : !appOk(a) ? '<span style="color:#A1261B">Format: JK-REV-EWS/2026/24523</span>' : s ? `<b style="color:#1F6B42">${esc(s.name)} · ${s.pf}</b>${s.live ? '' : ' – proforma comes in the next update'}` : 'New prefix – you will choose the service once.'; };
+      inp.oninput = () => { const a = normApp(inp.value), s = svc(svcOf(a)); sv.innerHTML = !a ? 'Paste from JanSugam.' : !appOk(a) ? '<span style="color:#A1261B">Format: JK-REV-EWS/2026/24523</span>' : s ? `<b style="color:#1F6B42">${esc(s.name)} · ${s.pf}</b>${s.live ? '' : ' – proforma comes in a later update'}` : 'New prefix – you will choose the service once.'; };
       $('#c25go').onclick = async () => { const app = normApp(inp.value); if (!appOk(app)) return toast('Format: JK-REV-EWS/2026/24523', 'err');
         let code = svcOf(app); if (!code) { code = await pickSvc(app); if (!code) return; }
         if (!svc(code).live) return info(svc(code).name + ': the proforma comes in a later update. Use Blank proformas for now.');
