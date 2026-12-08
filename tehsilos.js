@@ -412,7 +412,7 @@ VIEWS.mast12 = async function () {
   view().innerHTML = `<div class="t12"><h1>Settings &amp; masters</h1><p class="sub">Tehsil Kastigarh · Tehsildar only</p>
     <div class="cd"><h3>Masters</h3>
       <button class="row" data-go="set8"><span>Tehsil, letterhead, villages, halqas<small>In the app's Settings</small></span><span>›</span></button>
-      <button class="row" data-go="ppl83"><span>People and logins<small>OQ Adil: designation "Office Qanungo (OQ)" gets SVAMITVA edit rights</small></span><span>›</span></button></div>
+      <button class="row" data-go="ppl83"><span>People and logins<small>The OQ: designation "Office Qanungo (OQ)" gets SVAMITVA edit rights</small></span><span>›</span></button></div>
     ${D ? `<div class="cd"><h3>Revenue Plus card prefix → village</h3><p class="hint">The first 6 digits of a card number decide its village.</p>
       ${Object.keys(pre).sort().map(p => `<div class="sw"><span><b>${esc(p)}</b></span><select data-p="${esc(p)}" style="font:inherit;padding:8px;border-radius:10px">${D.villages.map(v => `<option value="${esc(v.village_id)}" ${pre[p] === v.village_id ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></div>`).join('')}
       <button class="btn12" id="ps" style="margin-top:10px">Save prefixes</button></div>` : ''}

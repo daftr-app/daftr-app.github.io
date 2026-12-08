@@ -73,16 +73,33 @@ st16.textContent = [
  "html.emb30 #view .t12 > .g2:not(:has(> :nth-child(5))) > .k{background:none!important;border:0!important;border-right:1px solid #EEF1F5!important;border-radius:0!important;box-shadow:none!important;padding:10px!important;min-height:0!important}",
  "html.emb30 #view .t12 > .g2:not(:has(> :nth-child(5))) > .k:last-child{border-right:0!important}html.emb30 #view .t12 > .g2 > .k b{font-size:20px!important;font-weight:700!important;line-height:1.2}html.emb30 #view .t12 > .g2 > .k span{font-size:11.5px!important;line-height:1.25;color:#5B6778!important}",
  /* phone: the title is in the top bar */
- "@media (max-width:899px){html.emb30 #view .t12{padding:14px 14px 20px!important}html.emb30 #view .dup30,html.emb30 #view .pd10 > .tp10 > span{display:none!important}html.emb30 #view .pd10{padding:14px 14px 20px!important;gap:12px!important}html.emb30 #view .pd10 > .tp10{justify-content:flex-end}html.emb30 #view .pd10 > .tp10 .b1w{width:auto;min-height:40px!important;padding:0 16px}}"
+ "@media (max-width:899px){html.emb30 #view .t12{padding:14px 14px 20px!important}html.emb30 #view .dup30,html.emb30 #view .pd10 > .tp10 > span{display:none!important}html.emb30 #view .pd10{padding:14px 14px 20px!important;gap:12px!important}html.emb30 #view .pd10 > .tp10{justify-content:flex-end}html.emb30 #view .pd10 > .tp10 .b1w{width:auto;min-height:40px!important;padding:0 16px}}",
+ /* 18.0: rows, lists, fields and labels the same as the new screens (frozen 08 Dec: no old look anywhere) */
+ "html.emb30 #view .t12 .cd .row:not(.cd),html.emb30 #view .t12 .cd button.row:not(.cd){display:flex!important;align-items:center!important;justify-content:space-between!important;gap:10px!important;width:100%!important;box-sizing:border-box!important;min-height:52px!important;padding:12px 2px!important;margin:0!important;border:0!important;border-bottom:1px solid #EEF1F5!important;border-radius:0!important;background:none!important;box-shadow:none!important;text-align:left!important;font-size:15px!important;font-weight:600!important;color:#14202E!important}",
+ "html.emb30 #view .t12 .cd .row:last-child{border-bottom:0!important}html.emb30 #view .t12 .row > span:first-child{flex:1;min-width:0;overflow-wrap:anywhere}html.emb30 #view .t12 .row > span:last-child:not(:first-child){flex:none;white-space:nowrap}",
+ "html.emb30 #view .t12 .row small,html.emb30 #view .t12 .cd small{display:block!important;font-size:12.5px!important;font-weight:400!important;color:#5B6778!important;margin-top:2px!important;line-height:1.35!important}",
+ "html.emb30 #view .t12 .cd .cd{border:0!important;border-bottom:1px solid #EEF1F5!important;border-radius:0!important;margin:0!important;padding:12px 2px!important}html.emb30 #view .t12 .cd .cd:last-child{border-bottom:0!important}",
+ "html.emb30 #view .t12 input:not([type=checkbox]):not([type=radio]):not([type=file]),html.emb30 #view .t12 select,html.emb30 #view .t12 textarea{min-height:48px!important;border:1px solid #CBD5E1!important;border-radius:12px!important;padding:10px 14px!important;font-size:15px!important;background:#fff!important;box-sizing:border-box!important;max-width:100%!important}",
+ "html.emb30 #view .t12 label.f{font-size:13px!important;font-weight:600!important;color:#14202E!important;margin-top:12px!important}",
+ "html.emb30 #view .t12 .pill{font-size:12px!important;font-weight:600!important;padding:3px 9px!important;border-radius:999px!important;border:0!important}html.emb30 #view .t12 .pill.ok{background:#E6F4EA!important;color:#15803D!important}html.emb30 #view .t12 .pill.wt{background:#FFF1D6!important;color:#9A4A00!important}",
+ "html.emb30 #view .t12 p.hint{text-align:left!important;font-size:12.5px!important;color:#5B6778!important}html.emb30 #view .t12 .wrn{background:#FFF7E6!important;color:#7A3E00!important;border:1px solid #F5D9A8!important;border-radius:12px!important;padding:10px 14px!important}",
+ "html.emb30 #view .t12 table{width:100%;border-collapse:collapse;font-size:13.5px}html.emb30 #view .t12 th{font-size:12px!important;color:#5B6778!important;font-weight:600!important;text-align:left}html.emb30 #view .t12 td,html.emb30 #view .t12 th{padding:9px 8px!important;border-bottom:1px solid #EEF1F5!important}",
+,
+ /* 18.0: Reports (rep8) tiles become plain rows in one card, as on the frozen board O-Reports */
+ "html.emb30 #view .bg10{display:flex!important;flex-direction:column!important;gap:0!important;background:#fff;border:1px solid #E4E8EE;border-radius:14px;overflow:hidden;margin:12px 0}html.emb30 #view .bg10 .tl10{display:flex!important;flex-direction:column!important;align-items:flex-start!important;text-align:left!important;background:#fff!important;border:0!important;border-bottom:1px solid #EEF1F5!important;border-radius:0!important;padding:13px 40px 13px 16px!important;min-height:0!important;box-shadow:none!important;position:relative}html.emb30 #view .bg10 .tl10:last-child{border-bottom:0!important}html.emb30 #view .bg10 .tl10 svg{display:none!important}html.emb30 #view .bg10 .tl10 b{font-size:15px!important;color:#0F2A4A!important;font-weight:600!important}html.emb30 #view .bg10 .tl10 small{font-size:13px!important;color:#5B6778!important;font-weight:400!important}html.emb30 #view .bg10 .tl10:after{content:'›';position:absolute;right:16px;top:50%;transform:translateY(-50%);color:#9AA4B2;font-size:20px}"
 ].join('');
 document.head.appendChild(st16);
 
 const post = m => { try { parent.postMessage(m, location.origin); } catch (e) {} };
-const NATIVE = { tos12: 1, inbox12: 1, mods28: 1, users: 1, staff94: 1, pin: 'os-pin' };
+const NATIVE = { tos12: 1, inbox12: 1, mods28: 1, users: 1, staff94: 1, pin: 'os-pin', dir14: 'dir14', day19: 'os-fid', svm12: 'svm12', c25: 'c25', m28: 'm28', ins19: 'ins19' };
+/* 18.0: the old Insights page stays for its lists and reports, under its own name */
+try { VIEWS.ins19x = VIEWS.ins19; } catch (e) {}
+/* 18.0: the Patwari's old Farmer ID home opens the new Farmer ID screen */
+try { if (rk() === 'ph') NATIVE.home = 'os-pfid'; } catch (e) {}
 S.t12Landed = 1;
 let gotGo = false, hadSession = false, readySent = false;
 function ready() { if (!readySent) { readySent = true; post({ cmd: 'ready' }); } }
-const NAME16 = { dir14: 'Directions', m28: 'Other meetings', svm12: 'SVAMITVA', c25: 'Certificates' };
+const NAME16 = { dir14: 'Directions', m28: 'Other meetings', svm12: 'SVAMITVA', c25: 'Certificates', camps10: 'Camps', cov10: 'Coverage', ppl83: 'People in the field', rep8: 'Reports', pp19: 'Portal files', ins19x: 'Lists and reports' };
 function titleOut() { const c16 = current(); const t = $('#title'); let x = ''; if (t) { const n = t.firstChild; x = (n && n.nodeType === 3 ? n.textContent : n ? n.textContent : '') || t.textContent; } x = String(x).trim(); if (!x || x === 'TehsilOS') { const h = $('#view h1'); if (h) x = h.textContent.trim().slice(0, 40); }
   if (c16 && NAME16[c16.name] && NAV.stack.length === 1) x = NAME16[c16.name];
   try { const top = NAV.stack.length === 1 && c16 && NAME16[c16.name]; $$('#view .t12 > h1').forEach((h, i) => { const dup = (i === 0 && top) || h.textContent.trim() === x; h.classList.toggle('dup30', !!dup); const p = h.previousElementSibling; if (p && p.matches('p.sub') && !p.previousElementSibling) p.classList.toggle('dup30', !!dup); }); } catch (e) {}
