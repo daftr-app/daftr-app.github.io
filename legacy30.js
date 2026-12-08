@@ -89,6 +89,12 @@ st16.textContent = [
 ,
  /* 18.0: Reports (rep8) tiles become plain rows in one card, as on the frozen board O-Reports */
  "html.emb30 #view .bg10{display:flex!important;flex-direction:column!important;gap:0!important;background:#fff;border:1px solid #E4E8EE;border-radius:14px;overflow:hidden;margin:12px 0}html.emb30 #view .bg10 .tl10{display:flex!important;flex-direction:column!important;align-items:flex-start!important;text-align:left!important;background:#fff!important;border:0!important;border-bottom:1px solid #EEF1F5!important;border-radius:0!important;padding:13px 40px 13px 16px!important;min-height:0!important;box-shadow:none!important;position:relative}html.emb30 #view .bg10 .tl10:last-child{border-bottom:0!important}html.emb30 #view .bg10 .tl10 svg{display:none!important}html.emb30 #view .bg10 .tl10 b{font-size:15px!important;color:#0F2A4A!important;font-weight:600!important}html.emb30 #view .bg10 .tl10 small{font-size:13px!important;color:#5B6778!important;font-weight:400!important}html.emb30 #view .bg10 .tl10:after{content:'›';position:absolute;right:16px;top:50%;transform:translateY(-50%);color:#9AA4B2;font-size:20px}"
+,
+ /* 18.0.4: selected chips and dark buttons in navy, as on the boards */
+ "html.emb30 #view .sg10 button.on,html.emb30 #view .wd10 button.on,html.emb30 #view .dkb10{background:#0F2A4A!important;color:#fff!important;border-color:#0F2A4A!important}html.emb30 #view .wd10 button.on *{color:#fff!important}"
+,
+ /* 18.0.4: Camps as on the board: the plan for tomorrow first, the suggested villages after it */
+ "html.emb30 #view .pd10:has(> #cs15){display:flex;flex-direction:column}html.emb30 #view .pd10 > #cs15{order:99;margin-top:14px}html.emb30 #view .pd10 > .tp10{order:-1}"
 ].join('');
 document.head.appendChild(st16);
 
@@ -98,6 +104,8 @@ const NATIVE = { tos12: 1, inbox12: 1, mods28: 1, users: 1, staff94: 1, pin: 'os
 try { VIEWS.ins19x = VIEWS.ins19; } catch (e) {}
 /* 18.0.3: one meeting's page is native; its parts (agenda, replies, brief, minutes) open here under their own name */
 try { VIEWS.m28x = VIEWS.m28m; } catch (e) {}
+/* 18.0.4: the old per-tehsil accent (rust for Kastigarh, teal for Assar) gives way to the 18.0 palette; pending stays amber */
+try { TC10.T_KASTIGARH = ['#D4892A', '#FBF0E1']; TC10.T_ASSAR = ['#D4892A', '#FBF0E1']; } catch (e) {}
 /* 18.0: the Patwari's old Farmer ID home opens the new Farmer ID screen */
 try { if (rk() === 'ph') NATIVE.home = 'os-pfid'; } catch (e) {}
 S.t12Landed = 1;
