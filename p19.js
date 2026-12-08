@@ -112,7 +112,7 @@ async function wa29() {
   const t = (D.at || '').slice(11, 16), lines = [`*Farmer ID · Tehsil ${D.name}*`, `${D.window.label}`, '', `*IDs made: ${N(T.made)}*`];
   if (got.length) lines.push(got.map(v => `${v.name} ${N(v.made)}`).join(' · '));
   if (none.length) lines.push(`No ID yet: ${none.map(v => v.name).join(', ')}`);
-  lines.push('', `Pending in all: ${N(T.pending)}`, `As on ${t} · TehsilOS`);
+  lines.push('', `Pending in all: ${N(T.pending)}`, `As on ${t} · Daftr`);
   const txt = lines.join('\n');
   try { if (navigator.share) { await navigator.share({ text: txt }); return; } } catch (e) { if (e.name === 'AbortError') return; }
   window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank');

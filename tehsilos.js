@@ -357,7 +357,7 @@ async function reviewPDF(D, rowOnly) {
   const head = [31, 56, 100], sty = { font: 'helvetica', fontSize: 10, cellPadding: 1.8 }, hs = { fillColor: head, textColor: 255, fontStyle: 'bold' };
   const title = (s, y) => { doc.setFillColor(47, 85, 151); doc.rect(12, y, W - 24, 7, 'F'); doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(11.5); doc.text(tx(s), 14, y + 5); doc.setTextColor(0); return y + 10; };
   doc.setFont('helvetica', 'bold'); doc.setFontSize(17); doc.setTextColor(...head); doc.text(tx('SVAMITVA – Tehsil ' + D.tehsil), 12, 16); doc.setTextColor(80); doc.setFontSize(10); doc.setFont('helvetica', 'normal');
-  doc.text(tx(`Data as on ${asOn} · ${t.maps} abadi maps (Map 1.0 received by the Tehsil) · TehsilOS`), 12, 22); doc.setTextColor(0);
+  doc.text(tx(`Data as on ${asOn} · ${t.maps} abadi maps (Map 1.0 received by the Tehsil) · Daftr`), 12, 22); doc.setTextColor(0);
   let y = title('1. Position at a glance', 27);
   doc.autoTable({ startY: y, theme: 'grid', styles: Object.assign({}, sty, { fontSize: 11 }), headStyles: hs, head: [['Total cards that can be generated', 'Generated', 'Pending', 'Distributed']], body: [[N(t.props), `${N(t.cards)} (${pct(t.cards, t.props)})`, N(t.pending), `${N(t.given)} (${pct(t.given, t.cards)})`]] });
   y = doc.lastAutoTable.finalY + 4; doc.setFontSize(10.5); doc.text(doc.splitTextToSize(tx('Reason of pendency: ' + r.reason), W - 24), 12, y + 3); y += 12;
@@ -465,7 +465,7 @@ updateBnav = function () {
   const want = shell() ? TABS_OS : TABS_ORIG, sig = want.map(x => x[0]).join(',');
   if (TABS10.map(x => x[0]).join(',') !== sig) { TABS10.length = 0; want.forEach(x => TABS10.push(x.slice())); const n = $('#nav10'); if (n) n.remove(); }
   _ub12();
-  const n10 = $('#nav10'); if (n10) { const br = $('.br', n10); const nm = S.boot && S.boot.fid25 ? 'Farmer ID' : 'TehsilOS'; if (br && br.textContent !== nm) br.textContent = nm; }
+  const n10 = $('#nav10'); if (n10) { const br = $('.br', n10); const nm = S.boot && S.boot.fid25 ? 'Farmer ID' : 'Daftr'; if (br && br.textContent !== nm) br.textContent = nm; }
   const pw = $('#pwn95');
   if (pw && svmOn() && !$('[data-pw="svm12"]', pw)) {
     const b = document.createElement('button'); b.dataset.pw = 'svm12'; b.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${P10.map}"/></svg><span>SVAMITVA</span>`;
@@ -488,8 +488,8 @@ setTimeout(async () => { try { if (!S.session || S.practice || !shell()) return;
     .concat([['More', 'All the modules of TehsilOS in one list.']]);
   openSheet(() => ({ html: `<div class="snav"><button id="x">Close</button><span></span><span></span></div><h2 class="nm">What’s new in Daftr</h2>${L.map(e => `<div class="nw83"><span>•</span><div><b>${esc(e[0])}</b><small>${esc(e[1])}</small></div></div>`).join('')}<button class="btn btn-primary" id="ok">Got it</button>`,
     mount: e => { $('#x', e).onclick = $('#ok', e).onclick = () => closeSheet(); } })); } catch (e) {} }, 4000);
-document.title = 'TehsilOS';
-try { const t = $('#title'); if (t && t.textContent === 'Farmer ID') t.textContent = 'TehsilOS'; } catch (e) {}
+document.title = 'Daftr';
+try { const t = $('#title'); if (t && t.textContent === 'Farmer ID') t.textContent = 'Daftr'; } catch (e) {}
 try { if (typeof current === 'function' && current()) render(); } catch (e) {}
 window.TOS12 = { v: V12 };
 /* 12.6.0: shared with the new home (ui26.js) */
