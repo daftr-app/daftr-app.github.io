@@ -12,7 +12,7 @@ const istNow = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 
 const css = document.createElement('style');
 css.textContent = `.x19 .al{display:flex;gap:10px;padding:9px 0;border-top:1px solid #F0EBE5;font-size:13.5px}.x19 .al i{flex:none;width:8px;height:8px;border-radius:50%;background:#C8553D;margin-top:6px}
 .x19 .f{display:block;font-size:12px;font-weight:800;color:#5B6168;margin:8px 0 3px}.x19 input,.x19 select{width:100%;box-sizing:border-box;font:inherit;font-size:15px;padding:10px 12px;border:1px solid #DDD5CC;border-radius:12px;background:#fff}
-.x19 .ck{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid #F0EBE5;font-size:13.5px}.x19 .ck input{width:22px;height:22px;flex:none;accent-color:#9A3F1C}.x19 .ck small{display:block;color:#5B6168}`;
+.x19 .ck{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid #F0EBE5;font-size:13.5px}.x19 .ck input{width:22px;height:22px;flex:none;accent-color:#0F2A4A}.x19 .ck small{display:block;color:#5B6168}`;
 document.head.appendChild(css);
 const pdfP = async () => { await loadPDF(); const d = new jspdf.jsPDF({ unit: 'pt', format: 'a4' }); d.setFont('helvetica', 'normal'); return d; };
 const xl = async (name, head, rows) => { await loadXLSX(); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([head].concat(rows)), 'List'); dlXlsx(wb, name); };

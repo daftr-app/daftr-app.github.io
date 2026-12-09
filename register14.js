@@ -6,7 +6,7 @@
 "use strict";
 (function () {
 const V14 = '12.1.2';
-const C = { ink: '#1E2226', mute: '#5B6168', line: '#ECE6DF', terra: '#9A3F1C', green: '#1F6B42', greenBg: '#E3F2E9', amber: '#8A5A0B', amberBg: '#FBEFD9', teal: '#1D4F50', tealBg: '#E6F1F1' };
+const C = { ink: '#1E2226', mute: '#5B6168', line: '#ECE6DF', terra: '#0F2A4A', green: '#1F6B42', greenBg: '#E3F2E9', amber: '#8A5A0B', amberBg: '#FBEFD9', teal: '#1D4F50', tealBg: '#E6F1F1' };
 const css = document.createElement('style');
 css.textContent = `
 .r14 .fc{background:#fff;border-radius:16px;padding:12px 14px;box-shadow:0 1px 3px rgba(30,34,38,.08);margin:0 0 10px;display:flex;gap:12px;align-items:flex-start}

@@ -4,7 +4,7 @@
 "use strict";
 (function () {
 const V12 = '12.0.0';
-const C = { ink: '#1E2226', mute: '#5B6168', soft: '#F7F4F0', line: '#ECE6DF', terra: '#9A3F1C', green: '#1F6B42', greenBg: '#E3F2E9', amber: '#8A5A0B', amberBg: '#FBEFD9' };
+const C = { ink: '#1E2226', mute: '#5B6168', soft: '#F7F4F0', line: '#ECE6DF', terra: '#0F2A4A', green: '#1F6B42', greenBg: '#E3F2E9', amber: '#8A5A0B', amberBg: '#FBEFD9' };
 
 /* ---------- look ---------- */
 const css = document.createElement('style');

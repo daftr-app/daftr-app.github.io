@@ -11,7 +11,7 @@ const css = document.createElement('style');
 css.textContent = `
 .d19 .tb{width:100%;border-collapse:collapse;font-size:12.5px;min-width:340px}.d19 .tb th{font-size:11.5px;color:#5B6168;font-weight:800;text-align:right;padding:6px 4px;border-bottom:1px solid #ECE6DF}
 .d19 .tb th:first-child,.d19 .tb td:first-child{text-align:left}.d19 .tb td{padding:7px 4px;border-bottom:1px solid #F3EEE8;text-align:right}.d19 .tb tr.t td{font-weight:900;border-top:2px solid #E4DDD5}
-.d19 .up{color:#1F6B42;font-weight:900}.d19 .dn{color:#9A3F1C;font-weight:900}
+.d19 .up{color:#1F6B42;font-weight:900}.d19 .dn{color:#0F2A4A;font-weight:900}
 .d19 .big{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:6px 0 10px}.d19 .big div{background:#F7F4F0;border-radius:12px;padding:10px}.d19 .big b{display:block;font-size:24px;font-weight:900;line-height:1.1}
 .d19 .big span{font-size:11.5px;color:#5B6168;font-weight:700}
 .a19 .md{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0}.a19 .md button{font:inherit;font-weight:800;font-size:14px;padding:12px 6px;border-radius:12px;border:1px solid #DDD5CC;background:#fff;color:#1E2226}

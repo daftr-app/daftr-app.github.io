@@ -14,15 +14,15 @@ const istNow = ms => new Date((ms || Date.now()) + 5.5 * 3600e3).toISOString().s
 const css = document.createElement('style');
 css.textContent = `
 .p19 .fl{display:flex;justify-content:space-between;gap:8px;padding:9px 0;border-top:1px solid #F0EBE5;font-size:13.5px}.p19 .fl small{display:block;color:#5B6168}
-.p19 .ok{color:#1F6B42;font-weight:800}.p19 .no{color:#9A3F1C;font-weight:800}
+.p19 .ok{color:#1F6B42;font-weight:800}.p19 .no{color:#0F2A4A;font-weight:800}
 .p19 .vb{margin:10px 0}.p19 .vb .nm{display:flex;justify-content:space-between;font-size:13.5px;font-weight:800;margin-bottom:4px}.p19 .sb{display:flex;height:22px;border-radius:7px;overflow:hidden;background:#EFE9E3}
 .p19 .sb button{border:0;padding:0;height:22px;cursor:pointer;min-width:2px}.p19 .lg{display:flex;flex-wrap:wrap;gap:10px;font-size:12px;color:#3F454B;margin:4px 0 8px}.p19 .lg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
 .p19 .rk{font-size:40px;font-weight:900;line-height:1}.p19 .spark{width:100%;height:60px}
 .p19 .res{background:#fff;border-radius:16px;padding:12px 14px;box-shadow:0 1px 3px rgba(30,34,38,.08);margin:0 0 10px}.p19 .res b{font-size:15.5px}.p19 .res small{display:block;color:#5B6168;font-size:12.5px}
-.p19 .pill2{display:inline-block;font-size:11px;font-weight:800;padding:2px 8px;border-radius:10px}.p19 .pa{background:#E3F2E9;color:#1F6B42}.p19 .pp{background:#FBEFD9;color:#8A5A0B}.p19 .px{background:#F6E3DA;color:#9A3F1C}
+.p19 .pill2{display:inline-block;font-size:11px;font-weight:800;padding:2px 8px;border-radius:10px}.p19 .pa{background:#E3F2E9;color:#1F6B42}.p19 .pp{background:#FBEFD9;color:#8A5A0B}.p19 .px{background:#F6E3DA;color:#0F2A4A}
 .p19 .srch{width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:12px 14px;border:1px solid #DDD5CC;border-radius:12px;margin:0 0 10px;background:#fff}
 .p19 table.t{width:100%;border-collapse:collapse;font-size:12.5px}.p19 table.t td,.p19 table.t th{padding:6px 4px;border-bottom:1px solid #F0EBE5;text-align:right}.p19 table.t td:first-child,.p19 table.t th:first-child{text-align:left}
-.p19 table.t th{font-size:11.5px;color:#5B6168}.p19 .bad{color:#9A3F1C;font-weight:900}
+.p19 table.t th{font-size:11.5px;color:#5B6168}.p19 .bad{color:#0F2A4A;font-weight:900}
 `;
 document.head.appendChild(css);
 const COL = { claimed: '#2E7D4F', part: '#7FB394', can: '#D9A441', not: '#9AA3AD', unsorted: '#C8553D' };
@@ -68,17 +68,21 @@ function compact(parts) {
 }
 VIEWS.pp19 = async function () {
   setHeader('Portal reports'); document.body.classList.add('wide');
-  let L = null; try { L = (await api('ins19', {}, 60000)).last; } catch (e) {}
-  view().innerHTML = `<div class="t12 p19"><h1>Portal reports</h1><p class="sub">Whenever the DC office gives the full set. Pick all the files at once; the app knows each one.</p>
+  let L = null, F = null; try { [L, F] = await Promise.all([api('ins19', {}, 60000).then(x => x.last).catch(() => null), api('fid30Today', {}, 30000).catch(() => null)]); } catch (e) {}
+  /* 18.0.6: as on the board O-Upload: today's slot on top, dates in words */
+  const h12x = t => { const h = Number(String(t).slice(0, 2)), m = String(t).slice(3, 5); return (h % 12 || 12) + (m === '00' ? '' : ':' + m) + ' ' + (h < 12 ? 'AM' : 'PM'); }, MOx = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const when = at => Number(at.slice(8, 10)) + ' ' + MOx[Number(at.slice(5, 7)) - 1] + ', ' + h12x(at.slice(11, 16));
+  const slot = F ? (F.waiting_dc ? 'Waiting for DC office' + (F.next_slot ? ' · next around ' + h12x(F.next_slot) : '') : F.next_slot ? 'Next around ' + h12x(F.next_slot) : 'No more files asked today') : '';
+  view().innerHTML = `<div class="t12 p19"><h1>Portal reports</h1>${slot ? `<div class="cd" style="display:flex;justify-content:space-between;align-items:center;gap:10px"><b>Farmer ID · portal files</b><span class="hint" style="margin:0;text-align:right">${esc(slot)}${F.last_file ? '<br>Last ' + esc(when(F.last_file)) : ''}</span></div>` : ''}<p class="sub">Whenever the DC office gives the full set. Pick all the files at once; the app knows each one.</p>
     <div class="cd"><label class="btn12" style="display:block;cursor:pointer;text-align:center">Choose the files<input type="file" id="f19" multiple accept=".xlsx,.xls,.csv" hidden></label>
       <p class="hint" style="margin-top:8px">Unclaimed details · Claimed details · Registered farmers (CSV) · Village-wise bucket data · Village and sub-district summaries. Aadhaar numbers and mobiles are removed on this phone; they are never sent.</p></div><div id="pk19"></div>
-    ${L ? `<div class="cd"><h3>Last time · ${esc(dmy(L.at.slice(0, 10)))} ${esc(L.at.slice(11, 16))}</h3>${res19(L)}</div>` : ''}</div>`; window.scrollTo(0, 0);
+    ${L ? `<div class="cd"><h3>Last time · ${esc(when(L.at))}</h3>${res19(L)}</div>` : ''}</div>`; window.scrollTo(0, 0);
   $('#f19').onchange = async e => { const fs = Array.from(e.target.files || []); e.target.value = ''; if (!fs.length) return; const box = $('#pk19'); box.innerHTML = '<div class="cd"><p class="hint"><span class="spin"></span> Reading ' + fs.length + ' files…</p></div>'; box.scrollIntoView({ block: 'start' });
     try { const parts = []; const names = []; for (const f of fs) { const p = await readFile(f); p.forEach(x => { x.file = f.name; parts.push(x); }); names.push([f.name, p.map(x => KL[x.kind]).join(', ') || 'not recognised']); }
       const C = compact(parts); C.regFiles = fs.filter(f => parts.some(x => x.file === f.name && x.kind === 'reg')); C.fts = String(Math.max(0, ...parts.filter(x => x.kind === 'uncl').map(x => Number((String(x.file).match(/(\d{13})/) || [])[1]) || 0)) || ''); const cnt = { reg: C.reg.length, claim: C.claim.length, uncl: C.uncl.length, area: C.area.length, sumv: C.sumv.length, sumd: C.sumd.length };
       box.innerHTML = `<div class="cd"><h3>${fs.length} files</h3>
         <div class="fl"><span><b>Will send</b><small>${Object.keys(cnt).filter(k => cnt[k]).map(k => KL[k] + ': ' + N(cnt[k])).join(' · ')}</small></span></div>
-        ${(cnt.claim && cnt.uncl) || !(cnt.claim || cnt.uncl) ? '' : '<p class="hint" style="color:#9A3F1C">Claimed and unclaimed details both are needed to work out claimed / part-claimed / unclaimed. With only one of them, the app stores it and waits.</p>'}
+        ${(cnt.claim && cnt.uncl) || !(cnt.claim || cnt.uncl) ? '' : '<p class="hint" style="color:#8A5300">Claimed and unclaimed details both are needed to work out claimed / part-claimed / unclaimed. With only one of them, the app stores it and waits.</p>'}
         <button class="btn btn-primary" id="go19" style="margin:8px 0 10px;width:100%">Upload and work it out</button>
         ${names.map(n => `<div class="fl"><span>${esc(n[0])}<small>${esc(n[1])}</small></span><span class="${/not rec/.test(n[1]) ? 'no' : 'ok'}">${/not rec/.test(n[1]) ? '✗' : '✓'}</span></div>`).join('')}</div>`;
       box.scrollIntoView({ block: 'start' }); $('#go19').onclick = () => { $('#go19').disabled = true; $('#go19').textContent = 'Uploading… see the progress box'; run19(C, cnt); }; } catch (x) { box.innerHTML = `<div class="cd"><p class="no">${esc(x.message)}</p></div>`; } };
@@ -239,10 +243,10 @@ async function brief(D) {
   g.fillStyle = '#F7F4F0'; g.fillRect(0, 0, 1080, 1350); g.fillStyle = '#1E2226'; g.font = '900 56px Nunito, sans-serif'; g.fillText('Farmer ID · ' + D.tehsil, 60, 110);
   g.font = '700 32px Nunito, sans-serif'; g.fillStyle = '#5B6168'; g.fillText(d ? d.window.label : dmy(istNow().slice(0, 10)), 60, 160);
   const box = (x, y, v, l, col) => { g.fillStyle = '#fff'; g.fillRect(x, y, 300, 170); g.fillStyle = col || '#1E2226'; g.font = '900 72px Nunito, sans-serif'; g.fillText(v, x + 24, y + 92); g.fillStyle = '#5B6168'; g.font = '700 26px Nunito, sans-serif'; g.fillText(l, x + 24, y + 140); };
-  const T = d ? d.totals : null; box(60, 210, T ? N(T.made + T.part) : '–', 'IDs made', '#1F6B42'); box(390, 210, T ? N(T.marked) : '–', 'Marked by Patwaris'); box(720, 210, N(D.ids.pending), 'Approval pending', '#9A3F1C');
+  const T = d ? d.totals : null; box(60, 210, T ? N(T.made + T.part) : '–', 'IDs made', '#1F6B42'); box(390, 210, T ? N(T.marked) : '–', 'Marked by Patwaris'); box(720, 210, N(D.ids.pending), 'Approval pending', '#0F2A4A');
   let y = 460; g.fillStyle = '#1E2226'; g.font = '800 34px Nunito, sans-serif'; g.fillText('Village', 60, y); g.fillText('IDs', 560, y); g.fillText('Pending', 720, y); y += 20;
   (d ? d.villages : []).forEach(v => { y += 54; g.font = '700 32px Nunito, sans-serif'; g.fillStyle = '#1E2226'; g.fillText(v.name, 60, y); g.fillText(N(v.made + v.part), 560, y); g.fillText(N(v.pending), 720, y); });
-  y += 80; g.font = '700 30px Nunito, sans-serif'; g.fillStyle = '#1F6B42'; if (d && d.best) g.fillText('Best: ' + d.best.name + ' (' + d.best.n + ')', 60, y); y += 46; g.fillStyle = '#9A3F1C'; if (d && d.weak) g.fillText('Needs push: ' + d.weak.name + ' (' + d.weak.n + ' IDs, ' + N(d.weak.pending) + ' pending)', 60, y);
+  y += 80; g.font = '700 30px Nunito, sans-serif'; g.fillStyle = '#1F6B42'; if (d && d.best) g.fillText('Best: ' + d.best.name + ' (' + d.best.n + ')', 60, y); y += 46; g.fillStyle = '#0F2A4A'; if (d && d.weak) g.fillText('Needs push: ' + d.weak.name + ' (' + d.weak.n + ' IDs, ' + N(d.weak.pending) + ' pending)', 60, y);
   y += 60; g.fillStyle = '#1E2226'; const tg = D.target; const made = D.villages.reduce((a, v) => a + v.claimed + v.part, 0), tot = D.villages.reduce((a, v) => a + v.total, 0), need = Math.ceil(tot * tg.pct / 100) - made;
   if (need > 0 && tg.date) { const days = Math.max(1, Math.round((new Date(tg.date) - new Date(istNow().slice(0, 10))) / 864e5)); g.fillText(`Target ${tg.pct}% by ${dmy(tg.date)}: ${N(Math.ceil(need / days))} IDs a day`, 60, y); }
   g.font = '600 24px Nunito, sans-serif'; g.fillStyle = '#5B6168'; g.fillText('TehsilOS · ' + istNow().slice(0, 16), 60, 1300);
