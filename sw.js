@@ -2,7 +2,7 @@
  * Opens at once from the phone's copy and refreshes it quietly; the version check in the app applies updates
  * (it reloads with ?u=, which always goes to the network). Files that carry ?v= are kept per version.
  * Never touches the server's data: only this site's own pages, scripts, styles, fonts and pictures. */
-const V = '19.0.1';
+const V = '19.0.2';
 const CACHE = 'daftr-' + V;
 const SHELL = ['./app.html', './index.html', './legacy.html?v=' + V, './os/app.js?v=' + V, './os/app.css?v=' + V,
   ...['dash', 'tehsilos', 'register14', 's19', 'p19', 'x19', 'c25', 'm28', 'ui26', 'fix30', 'legacy30'].map(n => './' + n + '.js?v=' + V),
