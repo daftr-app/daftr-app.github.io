@@ -1,5 +1,11 @@
 /* TehsilOS 13 – the older screens, inside the new shell (app.html) or on their own (field staff, until Stage 2). */
 "use strict";
+/* 18.2.0: the older screens send this phone's key too, so the office's phone approval covers them */
+(function () { const f = window.fetch; if (!f || f.__ph18) return;
+  const info = () => { let k = ''; try { k = localStorage.getItem('ph18') || ''; } catch (e) {} if (!k) return null; const u = navigator.userAgent;
+    return { key: k, k: /Android|iPhone|iPad|iPod|Mobile/i.test(u) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'PHONE' : 'PC', m: (/Android [^;]+; ([^)]+?)(?: Build|\))/.exec(u) || [])[1] || (/iPhone/.test(u) ? 'iPhone' : 'Computer') }; };
+  const g = function (url, o) { try { if (o && o.method === 'POST' && typeof o.body === 'string' && o.body.charAt(0) === '{' && !/"ph":/.test(o.body)) { const p = info(); if (p) { const b = JSON.parse(o.body); b.ph = p; o = Object.assign({}, o, { body: JSON.stringify(b) }); } } } catch (e) {} return f.call(this, url, o); };
+  g.__ph18 = 1; window.fetch = g; })();
 (function () {
 const Q = new URLSearchParams(location.search), EMBED = Q.has('embed') && window.parent !== window;
 const SHELL = ['teh', 'nt', 'da', 'oq', 'gq', 'ph'];
