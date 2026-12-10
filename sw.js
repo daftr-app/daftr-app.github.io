@@ -2,7 +2,7 @@
  * Opens at once from the phone's copy and refreshes it quietly; the version check in the app applies updates
  * (it reloads with ?u=, which always goes to the network). Files that carry ?v= are kept per version.
  * Never touches the server's data: only this site's own pages, scripts, styles, fonts and pictures. */
-const V = '18.2.0';
+const V = '18.2.1';
 const CACHE = 'daftr-' + V;
 const SHELL = ['./app.html', './index.html', './legacy.html?v=' + V, './os/app.js?v=' + V, './os/app.css?v=' + V,
   ...['dash', 'tehsilos', 'register14', 's19', 'p19', 'x19', 'c25', 'm28', 'ui26', 'fix30', 'legacy30'].map(n => './' + n + '.js?v=' + V),
@@ -44,17 +44,18 @@ self.addEventListener('fetch', e => {
 /* 18.1.3 phone notifications: a count only ("2 new jobs"); a tap opens Daftr at My work */
 self.addEventListener('push', e => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch (x) {}
-  const n = Number(d.count) || 0;
+  const n = Number(d.count) || 0, chk = /^Live check/.test(d.body || '');   // 18.2.1: a live check opens the check, and leaves the badge alone
   e.waitUntil(Promise.all([
-    self.registration.showNotification(d.title || 'Daftr', { body: d.body || 'New work in Daftr.', icon: './img/daftr-192.png', badge: './img/daftr-192.png', tag: 'daftr-work', renotify: true, data: { go: 'os-work' } }),
-    (async () => { try { if (self.navigator && 'setAppBadge' in self.navigator) n > 0 ? await self.navigator.setAppBadge(n) : await self.navigator.clearAppBadge(); } catch (x) {} })()
+    self.registration.showNotification(d.title || 'Daftr', { body: d.body || 'New work in Daftr.', icon: './img/daftr-192.png', badge: './img/daftr-192.png', tag: chk ? 'daftr-check' : 'daftr-work', renotify: true, requireInteraction: chk, data: { go: chk ? 'os-live' : 'os-work' } }),
+    (async () => { if (chk) return; try { if (self.navigator && 'setAppBadge' in self.navigator) n > 0 ? await self.navigator.setAppBadge(n) : await self.navigator.clearAppBadge(); } catch (x) {} })()
   ]));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(L => {
     const w = L.find(c => /app\.html|\/$/.test(new URL(c.url).pathname + '') || c.url.indexOf(self.registration.scope) === 0);
-    if (w) { w.postMessage({ daftr: 'go', to: 'os-work' }); return w.focus(); }
-    return self.clients.openWindow('./app.html#work');
+    const to = (e.notification.data && e.notification.data.go) || 'os-work';
+    if (w) { w.postMessage({ daftr: 'go', to }); return w.focus(); }
+    return self.clients.openWindow('./app.html#' + (to === 'os-live' ? 'check' : 'work'));
   }));
 });
