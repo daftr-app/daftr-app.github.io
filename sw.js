@@ -1,32 +1,42 @@
-const CACHE = 'farmerid-v70';
-const SHELL = ['./', './index.html', './app.html', './legacy.html', './legacy30.js', './os/app.js?v=18.0.13', './os/app.css?v=18.0.13', './dash.js', './tehsilos.js', './register14.js', './s19.js', './p19.js', './x19.js', './c25.js', './m28.js', './ui26.js', './fix30.js', './logo.svg', './manifest.json', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './fonts/inter-400.woff2', './fonts/inter-500.woff2', './fonts/inter-600.woff2', './fonts/inter-700.woff2', './fonts/geist-400.woff2', './fonts/geist-500.woff2', './fonts/geist-600.woff2', './fonts/geist-mono-500.woff2', './fonts/nunito-400.woff2', './fonts/nunito-700.woff2', './fonts/nunito-800.woff2', './fonts/nunito-900.woff2', './fonts/ah-400.woff2', './fonts/ah-700.woff2', './fonts/ah-800.woff2'];
-self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
-self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
-});
+/* Daftr service worker (18.0.14).
+ * Opens at once from the phone's copy and refreshes it quietly; the version check in the app applies updates
+ * (it reloads with ?u=, which always goes to the network). Files that carry ?v= are kept per version.
+ * Never touches the server's data: only this site's own pages, scripts, styles, fonts and pictures. */
+const V = '18.0.14';
+const CACHE = 'daftr-' + V;
+const SHELL = ['./app.html', './index.html', './legacy.html?v=' + V, './os/app.js?v=' + V, './os/app.css?v=' + V,
+  ...['dash', 'tehsilos', 'register14', 's19', 'p19', 'x19', 'c25', 'm28', 'ui26', 'fix30', 'legacy30'].map(n => './' + n + '.js?v=' + V),
+  './manifest.json', './img/daftr-180.png', './img/daftr-192.png', './img/daftr.svg',
+  './fonts/inter-400.woff2', './fonts/inter-500.woff2', './fonts/inter-600.woff2', './fonts/inter-700.woff2', './fonts/serif-600.woff2', './fonts/serif-700.woff2'];
+// one key per page and version: app.html?u=123 and app.html are the same page; legacy.html?embed=1&v=X is kept per X
+const keyOf = u => { u = new URL(u, location.href); const v = u.searchParams.get('v'); let p = u.pathname; if (p.endsWith('/')) p += 'index.html'; return p + (v ? '?v=' + v : ''); };
+const isPage = (req, u) => req.mode === 'navigate' || /\.html$/.test(u.pathname) || u.pathname.endsWith('/');
+const isAsset = u => /\.(js|css|woff2|png|svg|jpg|jpeg|webp|ico)$/.test(u.pathname) || u.pathname.endsWith('manifest.json');
+const fresh = (u, ms) => { const c = new AbortController(), t = setTimeout(() => c.abort(), ms); return fetch(new Request(u, { cache: 'no-store', credentials: 'same-origin', signal: c.signal })).finally(() => clearTimeout(t)); };
+
+self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => Promise.all(SHELL.map(s =>
+  fetch(new Request(s, { cache: 'reload' })).then(r => r.ok ? c.put(keyOf(s), r) : null).catch(() => null)))).then(() => self.skipWaiting())); });
+self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
+
 self.addEventListener('fetch', e => {
-  const u = new URL(e.request.url);
-  if (e.request.method !== 'GET' || u.origin !== location.origin) return;
-  // pages and the app's own scripts: the newest from the network when there is signal (so an update shows at once),
-  // the phone's copy if the network is slow (over 3 s) or absent
-  const page = e.request.mode === 'navigate' || /\/$|\.html$|(dash|tehsilos|legacy30)\.js$|\/os\/app\.(js|css)$/.test(u.pathname);
-  if (page) {
-    const key = u.pathname.endsWith('/') ? u.pathname + 'index.html' : u.pathname;
+  const req = e.request, u = new URL(req.url);
+  if (req.method !== 'GET' || u.origin !== location.origin || u.pathname.endsWith('version.json')) return;
+  if (isPage(req, u)) {
+    const key = keyOf(u.href), update = u.searchParams.has('u');
     e.respondWith(caches.open(CACHE).then(async c => {
       const hit = await c.match(key);
-      const net = fetch(new Request(u.pathname + u.search, { cache: 'no-store', credentials: 'same-origin' })).then(async r => { if (r.ok) await c.put(key, r.clone()); return r; });
-      if (!hit) return net.catch(() => c.match(/app\.html$/.test(key) ? './app.html' : './index.html'));
-      const slow = new Promise(res => setTimeout(() => res(null), 3000));
-      const r = await Promise.race([net.catch(() => null), slow]);
-      if (r && r.ok) return r;
-      e.waitUntil(net.catch(() => {}));
-      return hit;
+      const net = () => fresh(u.pathname + u.search, update ? 10000 : 15000).then(r => { if (r.ok) c.put(key, r.clone()); return r; });
+      if (hit && !update) { e.waitUntil(net().catch(() => {})); return hit; }   // open at once; the newer copy is for next time
+      try { const r = await net(); if (r.ok || !hit) return r; } catch (x) {}
+      return hit || (await c.match(keyOf('./index.html'))) || (await c.match(keyOf('./app.html'))) || Response.error();
     }));
     return;
   }
-  // Libraries in /lib/ and icons: from the phone's cache once fetched, so Excel and PDF work offline too.
-  e.respondWith(caches.match(e.request).then(r => r || fetch(e.request).then(res => {
-    if (res.ok && u.pathname.indexOf('/lib/') >= 0) { const c = res.clone(); caches.open(CACHE).then(x => x.put(e.request, c)); }
-    return res;
-  })));
+  if (isAsset(u)) {
+    const key = keyOf(u.href);
+    e.respondWith(caches.open(CACHE).then(async c => {
+      const hit = await c.match(key); if (hit) return hit;
+      const r = await fetch(req); if (r.ok && r.type === 'basic') c.put(key, r.clone()); return r;
+    }));
+  }
 });
