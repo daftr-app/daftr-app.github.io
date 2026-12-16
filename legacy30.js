@@ -149,6 +149,19 @@ window.addEventListener('message', e => {
   else if (m.cmd === 'back') { if (typeof SHEET !== 'undefined' && SHEET) { try { closeAllSheets(); } catch (x) {} return; } if (NAV.stack.length > 1) history.back(); }
   else if (m.cmd === 'quiet') { try { window.Q30 && Q30.quiet('back'); } catch (x) {} }
 });
+/* 20.2.0 no screen of this older part is shown any more. It stays loaded out of sight only because its file makers give exactly
+ * the figures the DC and ACR offices are used to: the new screens ask for a maker by name and get the finished files back. */
+window.ENG20 = { x: n => (0, eval)(n), busy: 0, onStep: null, said: [],
+  ok: () => !!(S.session && S.boot),
+  sync: async () => { try { const b = await kget('boot'); if (b) S.boot = b; const z = await kget('session'); if (z) S.session = z; } catch (e) {} },
+  files: [], run: async function (f) { const E = window.ENG20; E.files = []; E.said = []; E.busy++; try { const t = await f(); await new Promise(r => setTimeout(r, 120)); if (t && t.status === 'err') throw new Error(t.msg || 'Could not make the file.'); const L = (t && t.files && t.files.length ? t.files : []).map(x => ({ name: x.name, blob: x.blob })); E.files.forEach(x => { if (!L.some(y => y.name === x.name)) L.push(x); }); if (!L.length && E.said.length) throw new Error(E.said[E.said.length - 1]); return { files: L, msg: t && t.msg || '' }; } finally { E.busy--; E.onStep = null; } } };
+try { const _dt = drawTask; drawTask = function (t) { if (ENG20.busy) { try { const i = (t.steps || []).findIndex(x => x.st === 'run'); if (ENG20.onStep && i >= 0) ENG20.onStep(t.steps[i].label, i, t.steps.length); } catch (e) {} return; } return _dt.apply(this, arguments); }; } catch (e) {}
+try { const _dn = dlNow13; dlNow13 = function (b, n) { if (ENG20.busy) { ENG20.files.push({ name: n, blob: b }); return; } return _dn.apply(this, arguments); }; } catch (e) {}
+try { const _ad = addFile; addFile = function (b, n) { if (ENG20.busy) { ENG20.files.push({ name: n, blob: b }); } return _ad.apply(this, arguments); }; } catch (e) {}
+try { const _fg = freshGate; freshGate = function (t, k, f) { return ENG20.busy ? f() : _fg.apply(this, arguments); }; } catch (e) {}
+try { const _fl = fail; fail = function (m) { if (ENG20.busy) { ENG20.said.push(String(m || '')); return; } return _fl.apply(this, arguments); }; } catch (e) {}
+try { const _cl = HTMLAnchorElement.prototype.click, _ou = URL.createObjectURL.bind(URL), UB = new Map(); URL.createObjectURL = function (b) { const u = _ou(b); if (b && b.size != null) { UB.set(u, b); if (UB.size > 30) UB.delete(UB.keys().next().value); } return u; };
+  HTMLAnchorElement.prototype.click = function () { if (ENG20.busy && this.download && UB.has(this.href)) { ENG20.files.push({ name: this.download, blob: UB.get(this.href) }); return; } return _cl.apply(this, arguments); }; } catch (e) {}
 /* if the start-up has nothing to draw (no boot yet), still tell the shell the frame is here */
 setTimeout(ready, 4000);
 })();

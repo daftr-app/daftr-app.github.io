@@ -2,11 +2,11 @@
  * Opens at once from the phone's copy and refreshes it quietly; the version check in the app applies updates
  * (it reloads with ?u=, which always goes to the network). Files that carry ?v= are kept per version.
  * Never touches the server's data: only this site's own pages, scripts, styles, fonts and pictures. */
-const V = '20.1.0';
-const CACHE = 'daftr-' + V;
+const V = '20.2.0';
+const CACHE = 'daftr-' + V, FILES = 'daftr-files', OCR = 'daftr-ocr-1';   // the reader for photos (7 MB) is kept across versions
 const SHELL = ['./app.html', './index.html', './legacy.html?v=' + V, './os/app.js?v=' + V, './os/app.css?v=' + V,
   ...['dash', 'tehsilos', 'register14', 's19', 'p19', 'x19', 'ui26', 'fix30', 'legacy30'].map(n => './' + n + '.js?v=' + V),
-  './lib/jspdf.umd.min.js', './lib/jspdf.plugin.autotable.min.js', './lib/jszip.min.js',   // 19.3.0: certificate papers are made without signal
+  './lib/jspdf.umd.min.js', './lib/jspdf.plugin.autotable.min.js', './lib/jszip.min.js', './lib/pdf.min.js', './lib/pdf.worker.min.js',   // 19.3.0: certificate papers are made without signal; 20.2.0: and shown
   './manifest.json', './img/daftr-180.png', './img/daftr-192.png', './img/daftr.svg',
   './fonts/inter-400.woff2', './fonts/inter-500.woff2', './fonts/inter-600.woff2', './fonts/inter-700.woff2', './fonts/serif-600.woff2', './fonts/serif-700.woff2'];
 // one key per page and version: app.html?u=123 and app.html are the same page; legacy.html?embed=1&v=X is kept per X
@@ -17,11 +17,14 @@ const fresh = (u, ms) => { const c = new AbortController(), t = setTimeout(() =>
 
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => Promise.all(SHELL.map(s =>
   fetch(new Request(s, { cache: 'reload' })).then(r => r.ok ? c.put(keyOf(s), r) : null).catch(() => null)))).then(() => self.skipWaiting())); });
-self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
+self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && k !== OCR).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 
 self.addEventListener('fetch', e => {
   const req = e.request, u = new URL(req.url);
   if (req.method !== 'GET' || u.origin !== location.origin || u.pathname.endsWith('version.json')) return;
+  // 20.2.0 a file made in Daftr, saved by an ordinary link: answered from this phone only, as a download
+  if (u.origin === location.origin && u.href.indexOf(new URL('./file/', self.registration.scope).href) === 0) { e.respondWith(caches.open(FILES).then(c => c.match(u.href)).then(r => r || new Response('This file is closed. Open it again in Daftr.', { status: 404, headers: { 'Content-Type': 'text/plain' } }))); return; }
+  if (u.pathname.indexOf('/ocr/') >= 0) { e.respondWith(caches.open(OCR).then(async c => { const hit = await c.match(u.pathname); if (hit) return hit; const r = await fetch(req); if (r.ok) c.put(u.pathname, r.clone()); return r; })); return; }
   if (isPage(req, u)) {
     const key = keyOf(u.href), update = u.searchParams.has('u');
     e.respondWith(caches.open(CACHE).then(async c => {
