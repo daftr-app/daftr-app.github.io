@@ -105,11 +105,7 @@ st16.textContent = [
 document.head.appendChild(st16);
 
 const post = m => { try { parent.postMessage(m, location.origin); } catch (e) {} };
-const NATIVE = { tos12: 1, inbox12: 1, mods28: 1, users: 1, staff94: 1, pin: 'os-pin', dir14: 'dir14', day19: 'os-fid', svm12: 'svm12', c25: 'c25', m28: 'm28', ins19: 'ins19', m28m: 'm28m', rep8: 'rep8' };
-/* 18.0: the old Insights page stays for its lists and reports, under its own name */
-try { VIEWS.ins19x = VIEWS.ins19; } catch (e) {}
-/* 18.0.3: one meeting's page is native; its parts (agenda, replies, brief, minutes) open here under their own name */
-try { VIEWS.m28x = VIEWS.m28m; } catch (e) {}
+const NATIVE = { tos12: 1, inbox12: 1, mods28: 1, users: 1, staff94: 1, pin: 'os-pin', dir14: 'dir14', day19: 'os-fid', svm12: 'svm12', c25: 'c25', m28: 'm28', ins19: 'ins19', m28m: 'm28m', m28e: 'm28e', rep8: 'rep8', pp19: 'pp19', portal: 'pp19', reg14: 'reg14', ins19x: 'ins19x', ppl83: 'ppl83', mast12: 'mast12', svmv12: 'svmv12', svmc12: 'svmc12', svmr12: 'svmr12', svml12: 'svml12' };
 /* 18.0.5: Reports is a native list (board O-Reports); each row opens the old page under the name rep8x and runs that one
  * report, so the files are made by exactly the same code as before */
 try { const _rep8 = VIEWS.rep8; VIEWS.rep8x = async function (a) { await _rep8(a || {}); const want = a && (a.sel || a.txt); if (!want) return;
@@ -122,7 +118,7 @@ try { if (rk() === 'ph') NATIVE.home = 'os-pfid'; } catch (e) {}
 S.t12Landed = 1;
 let gotGo = false, hadSession = false, readySent = false;
 function ready() { if (!readySent) { readySent = true; post({ cmd: 'ready' }); } }
-const NAME16 = { dir14: 'Directions', m28: 'Other meetings', svm12: 'SVAMITVA', c25: 'Certificates', camps10: 'Camps', cov10: 'Coverage', ppl83: 'People in the field', rep8: 'Reports', pp19: 'Portal files', ins19x: 'Lists and reports', m28x: 'Meeting', rep8x: 'Reports' };
+const NAME16 = { dir14: 'Directions', m28: 'Other meetings', svm12: 'SVAMITVA', c25: 'Certificates', camps10: 'Camps', cov10: 'Coverage', rep8: 'Reports', rep8x: 'Reports' };
 function titleOut() { const c16 = current(); const t = $('#title'); let x = ''; if (t) { const n = t.firstChild; x = (n && n.nodeType === 3 ? n.textContent : n ? n.textContent : '') || t.textContent; } x = String(x).trim(); if (!x || x === 'TehsilOS') { const h = $('#view h1'); if (h) x = h.textContent.trim().slice(0, 40); }
   if (c16 && NAME16[c16.name] && NAV.stack.length === 1) x = NAME16[c16.name];
   try { const top = NAV.stack.length === 1 && c16 && NAME16[c16.name]; $$('#view .t12 > h1').forEach((h, i) => { const dup = (i === 0 && top) || h.textContent.trim() === x; h.classList.toggle('dup30', !!dup); const p = h.previousElementSibling; if (p && p.matches('p.sub') && !p.previousElementSibling) p.classList.toggle('dup30', !!dup); }); } catch (e) {}
