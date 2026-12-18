@@ -1,15 +1,15 @@
 {
  "staff": {
-  "code": 102,
-  "ver": "1.0.2",
-  "file": "daftr-1.0.2.apk",
-  "sha256": "042bd3e026f52631ad7465ba6c047936dd4288222faaff54ce9b50159eb0215b",
-  "size": 3428679,
-  "what": "JanSugam opens properly inside the app."
+  "code": 103,
+  "ver": "1.0.3",
+  "file": "daftr-1.0.3.apk",
+  "sha256": "9b6d17b5f5dff9842c919e916a2bcc9fb8d2b3f611168db2ced73670438b6f58",
+  "size": 3428871,
+  "what": "JanSugam: application form and staff remarks open from the history box."
  },
  "officer": {
-  "code": 102,
-  "ver": "1.0.2",
-  "what": "JanSugam opens properly inside the app."
+  "code": 103,
+  "ver": "1.0.3",
+  "what": "JanSugam: application form and staff remarks open from the history box."
  }
 }
