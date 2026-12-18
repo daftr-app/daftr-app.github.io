@@ -17,6 +17,13 @@
   N.onmessage = function (e) { var m; try { m = JSON.parse(e.data); } catch (x) { return; } if (m.i) { var f = wait[m.i]; delete wait[m.i]; if (f) f(m.r || {}); return; } if (m.ev && TOP) onEvent(m.ev, m.d || {}); };
   window.__daftrCall = call;
 
+  /* 26.0.1: Computer view lays the page out as on a computer (as Chrome's "Desktop site" does), not only the name.
+   * JanSugam hides LOGIN in its menu on a phone-width page. */
+  if (TOP && /Windows NT/.test(navigator.userAgent)) (function () {
+    var wide = function () { if (!document.head) return; var m = document.querySelector('meta[name=viewport]'); if (!m) { m = document.createElement('meta'); m.name = 'viewport'; document.head.appendChild(m); } if (m.content !== 'width=1280') m.content = 'width=1280'; };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wide); else wide();
+  })();
+
   /* ---------- 1. the reader's bridge ---------- */
   window.addEventListener('message', function (e) {
     if (e.source !== window || !e.data) return; var d = e.data;
