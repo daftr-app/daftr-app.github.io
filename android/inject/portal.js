@@ -17,6 +17,21 @@
   N.onmessage = function (e) { var m; try { m = JSON.parse(e.data); } catch (x) { return; } if (m.i) { var f = wait[m.i]; delete wait[m.i]; if (f) f(m.r || {}); return; } if (m.ev && TOP) onEvent(m.ev, m.d || {}); };
   window.__daftrCall = call;
 
+  /* 26.0.2: JanSugam answers an app with only a "get our app" picture, because Android names the app on every page.
+   * The app serves a small helper (daftr-sw.js, from android/inject/sw.js) that sends JanSugam's pages the way a browser
+   * does. Register it here, and if this page is that picture, open it once more through the helper. */
+  if (TOP && window.__daftrSw && location.hostname === 'jansugam.jk.gov.in' && navigator.serviceWorker) (function () {
+    var k = 'daftrSwAgain', had = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register('/daftr-sw.js', { scope: '/' }).then(function () { return navigator.serviceWorker.ready; }).then(function () {
+      console.info('Daftr JanSugam helper ready; this page ' + (had ? 'came through it' : 'came before it'));
+      try {
+        if (had) { sessionStorage.removeItem(k); return; }
+        var last = +sessionStorage.getItem(k) || 0;
+        if (Date.now() - last > 60000) { sessionStorage.setItem(k, String(Date.now())); location.reload(); }
+      } catch (e) {}
+    }).catch(function (e) { console.warn('Daftr JanSugam helper failed: ' + (e && e.message)); });
+  })();
+
   /* 26.0.1: Computer view lays the page out as on a computer (as Chrome's "Desktop site" does), not only the name.
    * JanSugam hides LOGIN in its menu on a phone-width page. */
   if (TOP && /Windows NT/.test(navigator.userAgent)) (function () {

@@ -1,15 +1,15 @@
 {
  "staff": {
-  "code": 101,
-  "ver": "1.0.1",
-  "file": "daftr-1.0.1.apk",
-  "sha256": "de6fc94ab29d40bb281500c44081a173a567511682c709fcceb8fc9754acec38",
-  "size": 3426545,
-  "what": "JanSugam login works inside the app; Computer view shows pages as on a computer."
+  "code": 102,
+  "ver": "1.0.2",
+  "file": "daftr-1.0.2.apk",
+  "sha256": "042bd3e026f52631ad7465ba6c047936dd4288222faaff54ce9b50159eb0215b",
+  "size": 3428679,
+  "what": "JanSugam opens properly inside the app."
  },
  "officer": {
-  "code": 101,
-  "ver": "1.0.1",
-  "what": "JanSugam login works inside the app; Computer view shows pages as on a computer."
+  "code": 102,
+  "ver": "1.0.2",
+  "what": "JanSugam opens properly inside the app."
  }
 }
