@@ -1,0 +1,15 @@
+{
+ "staff": {
+  "code": 100,
+  "ver": "1.0",
+  "file": "daftr-1.0.apk",
+  "sha256": "0822e86bed73a3670f9d551c245e1ee57877fbb21fd91055c77a874cb3d6b3c0",
+  "size": 3426325,
+  "what": "First Daftr app."
+ },
+ "officer": {
+  "code": 100,
+  "ver": "1.0",
+  "what": "First Daftr app."
+ }
+}
