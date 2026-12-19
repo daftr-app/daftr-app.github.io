@@ -188,6 +188,7 @@
     if (TOP) progress();
   }
   function progress() {
+    if (window.__daftrRdDirect && !document.getElementById('daftr-fwd')) return;   // 26.0.5: the reader tells the app itself
     var b = document.getElementById('daftr-rd') || document.getElementById('daftr-fwd'); if (!b) return;
     var kids = [].slice.call(b.children), t = kids[1] ? txt(kids[1]) : '', ls = [].slice.call(b.querySelectorAll('div')).filter(function (d) { return /pre-line/.test(d.getAttribute('style') || ''); }), l = ls.length ? txt(ls[ls.length - 1]) : '';
     var col = kids[1] ? String(kids[1].getAttribute('style') || '') : '', end = /#15803D|#B45309|#B91C1C|rgb\(21, 128, 61\)|rgb\(180, 83, 9\)|rgb\(185, 28, 28\)/i.test(col) ? 'end' : '';

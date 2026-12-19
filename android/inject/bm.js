@@ -8,11 +8,26 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
   var DO = DA.replace(/^(https?:\/\/[^/]+).*$/, '$1'), box = document.createElement('div');
   box.id = 'daftr-rd'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Daftr reader');
   box.style.cssText = 'position:fixed;z-index:2147483647;right:24px;top:72px;width:400px;max-width:calc(100vw - 48px);max-height:calc(100vh - 96px);overflow:auto;background:#fff;color:#14202E;border-radius:12px;box-shadow:0 12px 32px rgba(15,42,74,.28);padding:20px;font:15px/1.45 Inter,system-ui,Segoe UI,sans-serif;text-align:left';
+  [['display', 'block'], ['visibility', 'visible'], ['opacity', '1'], ['position', 'fixed'], ['z-index', '2147483647']].forEach(function (p) { box.style.setProperty(p[0], p[1], 'important'); });   // a portal's own style cannot hide it
   document.body.appendChild(box);
   var el = function (tag, css, txt) { var e = document.createElement(tag); if (css) e.style.cssText = css; if (txt != null) e.textContent = txt; return e; };
   var stop = false, done = false;
+  /* 26.0.5: in the Daftr app the reader tells the app its progress itself (the top line and the phone's notice), and
+   * puts its box back if the portal's page takes it away (seen on Revenue Plus on a phone). Why the box went is kept
+   * with the reading (box), to see later. */
+  var APP = !!(OPT.app && window.__daftrCall), shut = false, gone = 0, pq = null, pt = 0, ptm = 0;
+  if (APP) window.__daftrRdDirect = 1;
+  var keep = function () { if (shut || box.isConnected) return; gone++; try { ((gone > 1 ? null : document.body) || document.documentElement).appendChild(box); } catch (x) {} };
+  var kt = setInterval(function () { if (shut) clearInterval(kt); else keep(); }, 1000);
+  var tell = function (t, l, end) { if (!APP) return; pq = { t: String(t || ''), l: String(l || '').slice(0, 300), end: end ? 'end' : '' };
+    var go = function () { ptm = 0; if (!pq) return; pt = Date.now(); var m = pq; pq = null; try { window.__daftrCall('progress', m); } catch (x) {} };
+    if (end) { if (ptm) clearTimeout(ptm); return go(); } if (!ptm) ptm = setTimeout(go, Math.max(0, 1000 - (Date.now() - pt))); };
+  var boxNow = function () { try { var r = box.getBoundingClientRect(), cs = getComputedStyle(box), c = box.isConnected, x = Math.max(0, Math.min(innerWidth - 1, r.left + r.width / 2)), y = Math.max(0, Math.min(innerHeight - 1, r.top + 8)), at = c && r.width ? document.elementFromPoint(x, y) : null, mine = !!at && (at === box || box.contains(at));
+    return { conn: c, gone: gone, in: box.parentNode ? box.parentNode.nodeName : '', r: [r.left, r.top, r.width, r.height].map(Math.round), d: cs.display, v: cs.visibility, o: cs.opacity, pos: cs.position, seen: mine,
+      over: at && !mine ? (at.nodeName + (at.id ? '#' + at.id : '') + (typeof at.className === 'string' && at.className ? '.' + at.className.trim().split(/\s+/)[0] : '')).slice(0, 60) : '', vw: innerWidth, vh: innerHeight, app: APP ? 1 : 0 }; } catch (x) { return { err: String(x).slice(0, 100) }; } };
   /* the box: A reading, B Read OK, C Mismatch, D Stopped halfway, E Page changed, F Reader out of date */
   function say(title, line, pct, end, btn2) {
+    keep(); tell(title, line, end);
     box.textContent = '';
     var hd = el('div', 'display:flex;align-items:center;gap:10px;margin-bottom:12px'), lg = el('b', 'width:32px;height:32px;border-radius:8px;background:#0F2A4A;color:#E9B872;display:flex;align-items:center;justify-content:center;font-weight:700', 'D');
     hd.appendChild(lg); hd.appendChild(el('b', 'font-size:16px', 'Daftr reader: ' + PORTAL + (KIND === 'year' ? ', this year' : ''))); box.appendChild(hd);
@@ -22,7 +37,7 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
     if (line) box.appendChild(el('div', 'font-size:14px;color:#475569;white-space:pre-line', line));
     if (btn2) { var b2 = el('button', 'margin-top:14px;width:100%;min-height:44px;font:inherit;font-weight:600;border-radius:8px;cursor:pointer;border:none;background:#0F2A4A;color:#fff', btn2[0]); b2.onclick = btn2[1]; box.appendChild(b2); }
     var b = el('button', 'margin-top:10px;width:100%;min-height:44px;font:inherit;font-weight:600;border-radius:8px;cursor:pointer;' + (end && !btn2 ? 'border:none;background:#0F2A4A;color:#fff' : 'border:1px solid #DCE2EA;background:#fff;color:#475569'), end ? 'Close' : 'Stop');
-    b.onclick = function () { stop = true; bye(); box.remove(); window.__drd = 0; }; box.appendChild(b);
+    b.onclick = function () { stop = true; shut = true; bye(); box.remove(); window.__drd = 0; }; box.appendChild(b);
   }
   /* ---------- talking to Daftr: through the extension, or straight, or a small Daftr window (as the old button) ---------- */
   var how = EXT ? 'ext' : 'direct', rf = null, rq = 0, rp = {}, pw = null;
@@ -56,7 +71,8 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
   var STOP_LOGIN = function (doc) { var t = (txt(doc.querySelector('title')) + ' ' + txt(doc.body).slice(0, 600)).toLowerCase(); return /log ?in|sign in|captcha|session (has )?expired|parichay/.test(t) && !/logout|log out/.test(t); };
   /* the end of a reading: always logged, also when it stops */
   var errs = [];
-  function finish(result, n, extra, title, line, end) { done = true; bye(); var d = Object.assign({ action: 'rd25KDone', portal: PORTAL, kind: KIND, result: result, n: n, errs: errs.slice(0, 40), ver: VER, started: STARTED }, extra || {});
+  function finish(result, n, extra, title, line, end) { done = true; bye(); var d = Object.assign({ action: 'rd25KDone', portal: PORTAL, kind: KIND, result: result, n: n, errs: errs.slice(0, 40), ver: VER, started: STARTED, box: boxNow() }, extra || {});
+    setTimeout(function () { if (!shut) { shut = true; clearInterval(kt); } }, 120000);
     var p = call(d).catch(function () {}); say(title, line, null, end); window.__drd = 0; return p; }
   function stopped(where, why) { return finish('STOPPED', 0, { where: where, why: why }, 'Stopped halfway', why + '\nLog in again if needed, open the same page, then click ' + BTN + ' again: it continues where it stopped.', 'warn'); }
   function changed(where) { return finish('CHANGED', 0, { where: where, why: 'Page not as expected: ' + where }, 'This page has changed', PORTAL + ' shows a page Daftr does not know (' + where + '). Daftr stopped and saved nothing wrong.\nTell the Tehsildar: Daftr needs an update.', 'err'); }
