@@ -240,9 +240,16 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
   /* 25.6.5 the application form (viewCitizenApplication.do, the link on the application no. in the history): applicant,
    * parentage, mobile, village or address. Read once per open application; Daftr sends back the ones it already has (S.nm). */
   /* 25.7.0 form and tk are passed in: they live inside jansugam() (2.3.1 read them from here and every history failed) */
-  async function citizen(dd, o, form, tk, gone) { var h = dd.documentElement ? dd.documentElement.innerHTML : '', m = h.replace(/&amp;/g, '&').match(/viewCitizenApplication\.do\?([^'"<>\s]+)/);
-    if (!m) { form.nolink++; return; } form.tried++; var P2 = [];
-    m[1].split('&').forEach(function (x) { var q = x.split('='); if (q[0] && q[0].trim() !== 'OWASP_CSRFTOKEN') P2.push([q[0].trim(), (q[1] || '').trim()]); }); P2.push(['OWASP_CSRFTOKEN', tk]);
+  /* 27.0.2 (found from the panel, 19 Dec): JanSugam's history carries no address for the application form. Its link calls
+   * showSubmittedDetails(process, sno, application, service, token); sno 1 is the form, posted with the history page's own hidden
+   * tokens. The old match caught the script's text "viewCitizenApplication.do?token=" with no token: every form came back empty. */
+  var SDRE = /showSubmittedDetails\(\s*'?([^,'"]*)'?\s*,\s*'?(\d+)'?\s*,\s*'?([^,'"]*)'?\s*,\s*'?([^,'"]*)'?\s*,\s*'([^']*)'/;
+  async function citizen(dd, o, form, tk, gone) { var h = dd.documentElement ? dd.documentElement.innerHTML : '', P2 = null, m = null;
+    [].some.call(dd.querySelectorAll('[onclick*="showSubmittedDetails"]'), function (x) { var q = String(x.getAttribute('onclick') || '').match(SDRE); if (q && q[2] === '1') { m = q; return true; } return false; });
+    if (m) { var g = function (id) { var e = dd.getElementById(id), q = e && String(e.value || '').match(/OWASP_CSRFTOKEN=([^&\s]+)/); return q ? q[1] : tk; };
+      P2 = [['token', String(m[5]).split('=')[0]], ['paymentDataFlag', 'Y'], ['backBtnFlag', 'N'], ['serviceLinkFlag', 'Y'], ['OWASP_CSRFTOKEN', g('showSubmittedDetailsTokenSno')], ['loggedTaskId', String((dd.getElementById('loggedTaskId') || {}).value || '')]]; }
+    else { var mm = h.replace(/&amp;/g, '&').match(/viewCitizenApplication\.do\?([^'"<>\s]+)/); if (mm && /=[^&]/.test(mm[1])) { P2 = []; mm[1].split('&').forEach(function (x) { var q = x.split('='); if (q[0] && q[0].trim() !== 'OWASP_CSRFTOKEN') P2.push([q[0].trim(), (q[1] || '').trim()]); }); P2.push(['OWASP_CSRFTOKEN', tk]); } }
+    if (!P2) { form.nolink++; return; } form.tried++;
     try { var cd = parse((await post('viewCitizenApplication.do', P2)).t); if (gone(cd)) return; var c = cform(cd); ['name', 'father', 'mobile', 'village'].forEach(function (k) { if (c[k] && !o[k]) o[k] = c[k]; }); if (c.name) form.got++; else if (!form.miss) form.miss = (cd.title || '') + ' | ' + txt(cd.body).slice(0, 160); } catch (e) { form.err = (form.err || 0) + 1; if (!form.why) form.why = String(e && e.message || e).slice(0, 120); } await sleep(80); }
   function cform(doc) { var o = {}; [].forEach.call(doc.querySelectorAll('.trow'), function (r) { var c = r.querySelectorAll('.tdata'); if (c.length >= 2) kv(o, txt(c[0]), txt(c[1])); });
     [].forEach.call(doc.querySelectorAll('tr'), function (tr) { var c = tr.querySelectorAll('td,th'); if (c.length === 2 || c.length === 4) for (var i = 0; i + 1 < c.length; i += 2) kv(o, txt(c[i]), txt(c[i + 1])); });
@@ -516,4 +523,4 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
     }
   }
 };
-window.__daftrRdVer = "2.7.1";
+window.__daftrRdVer = "2.7.2";
