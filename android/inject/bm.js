@@ -19,15 +19,27 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
   if (APP) window.__daftrRdDirect = 1;
   var keep = function () { if (shut || box.isConnected) return; gone++; try { ((gone > 1 ? null : document.body) || document.documentElement).appendChild(box); } catch (x) {} };
   var kt = setInterval(function () { if (shut) clearInterval(kt); else keep(); }, 1000);
+  /* 26.0.6: a portal page wider than the phone (Revenue Plus) makes the page's frame wider than the screen, and a box
+   * fixed to its right edge sits off the screen. In the app the box is kept on the part of the page the person sees. */
+  var VV = APP && window.visualViewport, pf = 0;
+  var place = function () { pf = 0; if (!VV) return; try {
+    var sc = VV.scale > 0 && isFinite(VV.scale) ? VV.scale : 1, W = VV.width * sc, H = VV.height * sc, w = Math.max(220, Math.min(400, W - 48)), st = box.style;
+    st.boxSizing = 'border-box'; st.width = w + 'px'; st.maxWidth = 'none'; st.maxHeight = Math.max(160, H - 96) + 'px'; st.right = 'auto';
+    st.transformOrigin = '0 0'; st.transform = Math.abs(sc - 1) < 0.01 ? 'none' : 'scale(' + (1 / sc) + ')';
+    st.left = Math.round(VV.offsetLeft + VV.width - (w + 24) / sc) + 'px'; st.top = Math.round(VV.offsetTop + 72 / sc) + 'px'; } catch (x) {} };
+  var soonPlace = function () { if (!pf) pf = window.requestAnimationFrame ? window.requestAnimationFrame(place) : setTimeout(place, 16); };
+  if (VV) { VV.addEventListener('resize', soonPlace); VV.addEventListener('scroll', soonPlace); window.addEventListener('scroll', soonPlace, true); place(); }
   var tell = function (t, l, end) { if (!APP) return; pq = { t: String(t || ''), l: String(l || '').slice(0, 300), end: end ? 'end' : '' };
     var go = function () { ptm = 0; if (!pq) return; pt = Date.now(); var m = pq; pq = null; try { window.__daftrCall('progress', m); } catch (x) {} };
     if (end) { if (ptm) clearTimeout(ptm); return go(); } if (!ptm) ptm = setTimeout(go, Math.max(0, 1000 - (Date.now() - pt))); };
   var boxNow = function () { try { var r = box.getBoundingClientRect(), cs = getComputedStyle(box), c = box.isConnected, x = Math.max(0, Math.min(innerWidth - 1, r.left + r.width / 2)), y = Math.max(0, Math.min(innerHeight - 1, r.top + 8)), at = c && r.width ? document.elementFromPoint(x, y) : null, mine = !!at && (at === box || box.contains(at));
     return { conn: c, gone: gone, in: box.parentNode ? box.parentNode.nodeName : '', r: [r.left, r.top, r.width, r.height].map(Math.round), d: cs.display, v: cs.visibility, o: cs.opacity, pos: cs.position, seen: mine,
-      over: at && !mine ? (at.nodeName + (at.id ? '#' + at.id : '') + (typeof at.className === 'string' && at.className ? '.' + at.className.trim().split(/\s+/)[0] : '')).slice(0, 60) : '', vw: innerWidth, vh: innerHeight, app: APP ? 1 : 0 }; } catch (x) { return { err: String(x).slice(0, 100) }; } };
+      over: at && !mine ? (at.nodeName + (at.id ? '#' + at.id : '') + (typeof at.className === 'string' && at.className ? '.' + at.className.trim().split(/\s+/)[0] : '')).slice(0, 60) : '', vw: innerWidth, vh: innerHeight, app: APP ? 1 : 0,
+      vv: VV ? [VV.offsetLeft, VV.offsetTop, VV.width, VV.height].map(Math.round).concat([Math.round(VV.scale * 100) / 100]) : null,
+      shown: VV ? r.right > VV.offsetLeft && r.left < VV.offsetLeft + VV.width && r.bottom > VV.offsetTop && r.top < VV.offsetTop + VV.height : null }; } catch (x) { return { err: String(x).slice(0, 100) }; } };
   /* the box: A reading, B Read OK, C Mismatch, D Stopped halfway, E Page changed, F Reader out of date */
   function say(title, line, pct, end, btn2) {
-    keep(); tell(title, line, end);
+    keep(); tell(title, line, end); place();
     box.textContent = '';
     var hd = el('div', 'display:flex;align-items:center;gap:10px;margin-bottom:12px'), lg = el('b', 'width:32px;height:32px;border-radius:8px;background:#0F2A4A;color:#E9B872;display:flex;align-items:center;justify-content:center;font-weight:700', 'D');
     hd.appendChild(lg); hd.appendChild(el('b', 'font-size:16px', 'Daftr reader: ' + PORTAL + (KIND === 'year' ? ', this year' : ''))); box.appendChild(hd);
@@ -37,7 +49,8 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
     if (line) box.appendChild(el('div', 'font-size:14px;color:#475569;white-space:pre-line', line));
     if (btn2) { var b2 = el('button', 'margin-top:14px;width:100%;min-height:44px;font:inherit;font-weight:600;border-radius:8px;cursor:pointer;border:none;background:#0F2A4A;color:#fff', btn2[0]); b2.onclick = btn2[1]; box.appendChild(b2); }
     var b = el('button', 'margin-top:10px;width:100%;min-height:44px;font:inherit;font-weight:600;border-radius:8px;cursor:pointer;' + (end && !btn2 ? 'border:none;background:#0F2A4A;color:#fff' : 'border:1px solid #DCE2EA;background:#fff;color:#475569'), end ? 'Close' : 'Stop');
-    b.onclick = function () { stop = true; shut = true; bye(); box.remove(); window.__drd = 0; }; box.appendChild(b);
+    b.onclick = function () { if (!end && !done) tell('Reading stopped', 'You pressed Stop.', 'warn');   // 26.0.6: the app's notice ends too
+      stop = true; shut = true; bye(); box.remove(); window.__drd = 0; }; box.appendChild(b);
   }
   /* ---------- talking to Daftr: through the extension, or straight, or a small Daftr window (as the old button) ---------- */
   var how = EXT ? 'ext' : 'direct', rf = null, rq = 0, rp = {}, pw = null;
@@ -71,12 +84,13 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
   var STOP_LOGIN = function (doc) { var t = (txt(doc.querySelector('title')) + ' ' + txt(doc.body).slice(0, 600)).toLowerCase(); return /log ?in|sign in|captcha|session (has )?expired|parichay/.test(t) && !/logout|log out/.test(t); };
   /* the end of a reading: always logged, also when it stops */
   var errs = [];
-  function finish(result, n, extra, title, line, end) { done = true; bye(); var d = Object.assign({ action: 'rd25KDone', portal: PORTAL, kind: KIND, result: result, n: n, errs: errs.slice(0, 40), ver: VER, started: STARTED, box: boxNow() }, extra || {});
+  function finish(result, n, extra, title, line, end) { if (stop) { done = true; return Promise.resolve(); }   // 26.0.6: after Stop nothing more is saved or shown
+    done = true; bye(); var d = Object.assign({ action: 'rd25KDone', portal: PORTAL, kind: KIND, result: result, n: n, errs: errs.slice(0, 40), ver: VER, started: STARTED, box: boxNow() }, extra || {});
     setTimeout(function () { if (!shut) { shut = true; clearInterval(kt); } }, 120000);
     var p = call(d).catch(function () {}); say(title, line, null, end); window.__drd = 0; return p; }
   function stopped(where, why) { return finish('STOPPED', 0, { where: where, why: why }, 'Stopped halfway', why + '\nLog in again if needed, open the same page, then click ' + BTN + ' again: it continues where it stopped.', 'warn'); }
   function changed(where) { return finish('CHANGED', 0, { where: where, why: 'Page not as expected: ' + where }, 'This page has changed', PORTAL + ' shows a page Daftr does not know (' + where + '). Daftr stopped and saved nothing wrong.\nTell the Tehsildar: Daftr needs an update.', 'err'); }
-  function fail(m) { bye(); say('Not sent', m, null, 'err'); window.__drd = 0; }
+  function fail(m) { if (stop) return; bye(); say('Not sent', m, null, 'err'); window.__drd = 0; }
   var atHm = function () { var a = new Date(); return (a.getHours() % 12 || 12) + ':' + pad(a.getMinutes()) + (a.getHours() < 12 ? ' AM' : ' PM'); };
 
   (async function () {
