@@ -87,7 +87,9 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
   function finish(result, n, extra, title, line, end) { if (stop) { done = true; return Promise.resolve(); }   // 26.0.6: after Stop nothing more is saved or shown
     done = true; bye(); var d = Object.assign({ action: 'rd25KDone', portal: PORTAL, kind: KIND, result: result, n: n, errs: errs.slice(0, 40), ver: VER, started: STARTED, box: boxNow() }, extra || {});
     setTimeout(function () { if (!shut) { shut = true; clearInterval(kt); } }, 120000);
-    var p = call(d).catch(function () {}); say(title, line, null, end); window.__drd = 0; return p; }
+    say(title, line, null, end); window.__drd = 0;
+    /* 27.1.1 the server adds what changed since the last read and today's last-day files */
+    var p = call(d).then(function (r) { if (r && r.dl && !stop) say(title, line + '\n' + r.dl, null, end); return r; }).catch(function () {}); return p; }
   function stopped(where, why) { return finish('STOPPED', 0, { where: where, why: why }, 'Stopped halfway', why + '\nLog in again if needed, open the same page, then click ' + BTN + ' again: it continues where it stopped.', 'warn'); }
   function changed(where) { return finish('CHANGED', 0, { where: where, why: 'Page not as expected: ' + where }, 'This page has changed', PORTAL + ' shows a page Daftr does not know (' + where + '). Daftr stopped and saved nothing wrong.\nTell the Tehsildar: Daftr needs an update.', 'err'); }
   function fail(m) { if (stop) return; bye(); say('Not sent', m, null, 'err'); window.__drd = 0; }
@@ -514,4 +516,4 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
     }
   }
 };
-window.__daftrRdVer = "2.7.0";
+window.__daftrRdVer = "2.7.1";
