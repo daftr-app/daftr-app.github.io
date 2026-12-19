@@ -631,15 +631,151 @@ function daftrPanel(T) {
   window.__daftrPanelState = function () { return { portal: PORTAL, kind: KIND, app: APP, file: F, local: LOCAL, open: open }; };
 }
 
+/* 27.1.0 Map this portal (his FREEZE 19 Dec 2026, 2:40 PM IST). Runs on the portal page in the Daftr app (with the panel)
+ * and in the Daftr extension (the four portals, and any site he allowed from the Daftr icon). While mapping is on for the
+ * Tehsildar or his site delegate (30 minutes), every page's LAYOUT goes to Daftr: page name, headings, menu links, box
+ * labels and names, dropdown choices, buttons, table headings and how he got there. Never a typed value: inputs are read
+ * for their names only; long numbers in any text are blanked here and again on Daftr's server.
+ * daftrMap(T): T.srv(op, body) asks Daftr with the panel's own key (ops pmapq, pmapOn, pmapOff, pmap). */
+function daftrMap(T) {
+  if (window !== window.top || window.__daftrMap || !T || typeof T.srv !== 'function' || !/^https:$/.test(location.protocol)) return;
+  window.__daftrMap = 1;
+  var Q = 'daftrMapQ', LS = { get: function () { try { return JSON.parse(localStorage.getItem(Q) || 'null'); } catch (e) { return null; } }, set: function (v) { try { localStorage.setItem(Q, JSON.stringify(v)); } catch (e) {} } };
+  var SS = { get: function (k) { try { return JSON.parse(sessionStorage.getItem(k) || 'null'); } catch (e) { return null; } }, set: function (k, v) { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+  var scrub = function (s) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim().replace(/\d(?:[\s-]?\d){9,}/g, '#').slice(0, 160); };
+  var txt = function (n) { return n ? scrub(n.innerText != null && n.offsetParent !== undefined ? n.innerText : n.textContent) : ''; };
+  var vis = function (el) { if (!el || el.type === 'hidden') return false; var r = el.getClientRects(); if (!r.length) return false; var s = getComputedStyle(el); return s.visibility !== 'hidden' && s.display !== 'none'; };
+  var keys = function (u) { try { var x = new URL(u, location.href); var K = []; x.searchParams.forEach(function (v, k) { if (K.indexOf(k) < 0) K.push(k); }); return { host: x.host === location.host ? '' : x.host, path: x.pathname, q: K }; } catch (e) { return { path: '' }; } };
+  var hash = function (s) { var h = 5381; for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
+
+  /* the label of a box: <label for>, aria-label, the cell before it (ASP.NET tables), or the text just before it */
+  function labelOf(el, D) {
+    if (el.id) { var l = D.querySelector('label[for="' + (window.CSS && CSS.escape ? CSS.escape(el.id) : el.id) + '"]'); if (l && txt(l)) return txt(l); }
+    var w = el.closest && el.closest('label'); if (w) { var t = scrub(w.textContent); if (t) return t; }
+    if (el.getAttribute('aria-label')) return scrub(el.getAttribute('aria-label'));
+    var td = el.closest && el.closest('td,th'); if (td) { var p = td.previousElementSibling; while (p && !scrub(p.textContent)) p = p.previousElementSibling; if (p) return scrub(p.textContent).slice(0, 100); }
+    var s = el.previousElementSibling; for (var i = 0; s && i < 3; i++, s = s.previousElementSibling) { var x = scrub(s.textContent); if (x && x.length < 100) return x; }
+    var pr = el.parentElement; if (pr) { var c = [].filter.call(pr.childNodes, function (n) { return n.nodeType === 3 && n.textContent.trim(); }); if (c.length) return scrub(c[0].textContent); }
+    return scrub(el.placeholder || el.title || '');
+  }
+  /* one document's layout (the page, or a frame of the same site) */
+  function snap(D) {
+    var M = { headings: [], links: [], fields: [], buttons: [], tables: [], frames: [] }, seen = {};
+    [].forEach.call(D.querySelectorAll('h1,h2,h3,h4,legend,.card-title,.panel-heading,.page-header,caption'), function (h) { var t = txt(h); if (t && M.headings.length < 30 && M.headings.indexOf(t) < 0) M.headings.push(t); });
+    [].forEach.call(D.querySelectorAll('a[href],[onclick]'), function (a) {
+      if (M.links.length >= 300 || a.tagName === 'INPUT' || a.tagName === 'BUTTON') return; var t = scrub(a.textContent || a.title || a.getAttribute('aria-label') || ''); if (!t || t.length > 90) return;
+      var h = a.getAttribute('href') || '', o = { t: t };
+      var pb = (h + ' ' + (a.getAttribute('onclick') || '')).match(/__doPostBack\(\s*['"]([^'"]+)['"]|PostBackOptions\(\s*["']([^"']+)["']/);
+      if (pb) o.pb = pb[1] || pb[2]; else if (/^javascript:/i.test(h) || (!h && a.getAttribute('onclick'))) o.js = scrub((h.replace(/^javascript:/i, '') || a.getAttribute('onclick') || '').replace(/'[^']{20,}'/g, "'…'")).slice(0, 120);
+      else if (h && h.charAt(0) !== '#') { var k = keys(h); o.to = (k.host ? k.host : '') + k.path; if (k.q && k.q.length) o.q = k.q; }
+      else if (h) o.to = h.slice(0, 40);
+      var sig = t + '|' + (o.to || o.pb || o.js || ''); if (seen[sig]) return; seen[sig] = 1;
+      if (!vis(a)) o.hid = 1; M.links.push(o);
+    });
+    [].forEach.call(D.querySelectorAll('input,select,textarea'), function (el) {
+      var ty = el.tagName === 'INPUT' ? (el.type || 'text').toLowerCase() : el.tagName.toLowerCase();       if (/^(submit|button|image|reset)$/.test(ty)) { if (M.buttons.length < 80) M.buttons.push({ t: scrub(el.value || el.title || el.alt || ''), n: el.name || el.id || '', hid: vis(el) ? 0 : 1 }); return; }
+      if (ty === 'hidden') { if (/^__|OWASP|csrf|token/i.test(el.name || '')) return; if (M.fields.length < 200) M.fields.push({ k: 'hidden', n: el.name || el.id || '' }); return; }
+      if (M.fields.length >= 200) return;
+      var f = { k: ty, n: el.name || '', id: el.id && el.id !== el.name ? el.id : undefined, l: labelOf(el, D) };
+      if (el.required || el.getAttribute('aria-required') === 'true' || /\*/.test(f.l)) f.req = 1;
+      if (el.maxLength > 0 && el.maxLength < 5000) f.max = el.maxLength; if (el.placeholder) f.ph = scrub(el.placeholder);
+      if (el.readOnly) f.ro = 1; if (el.disabled) f.off = 1; if (!vis(el)) f.hid = 1;
+      if (/^(radio|checkbox)$/.test(ty)) f.v = scrub(el.value).slice(0, 40);
+      if (el.tagName === 'SELECT') { var O = [].slice.call(el.options, 0, 80).map(function (o) { return scrub(o.text).slice(0, 80); }); f.o = O; if (el.options.length > 80) f.more = el.options.length - 80;
+        if (/__doPostBack|submit\(/.test(el.getAttribute('onchange') || '')) f.post = 1; }
+      if (el.getAttribute('onchange') && !f.post) f.chg = 1;
+      if (ty === 'file') f.acc = scrub(el.accept || '');
+      M.fields.push(f);
+    });
+    [].forEach.call(D.querySelectorAll('button,[role=button],a.btn'), function (b) { if (M.buttons.length >= 80) return; var t = scrub(b.textContent || b.value || b.title || ''); if (!t || t.length > 60) return; var k = t + '|' + (b.name || b.id || ''); if (seen['b' + k]) return; seen['b' + k] = 1; M.buttons.push({ t: t, n: b.name || b.id || '', hid: vis(b) ? 0 : 1 }); });
+    [].forEach.call(D.querySelectorAll('table'), function (tb) { if (M.tables.length >= 30) return; var hr = tb.tHead && tb.tHead.rows[0] || tb.querySelector('tr'); if (!hr) return;
+      var H = [].map.call(hr.cells, function (c) { return scrub(c.textContent).slice(0, 60); }).filter(Boolean); if (H.length < 2 || H.join('').length > 900) return;
+      if (tb.querySelector('table')) return;   // a layout table holding others
+      M.tables.push({ id: tb.id || '', h: H, rows: Math.max(0, tb.rows.length - 1), pager: /\b(next|prev|first|last|\d+\s+\d+\s+\d+)\b/i.test(txt(tb.rows[tb.rows.length - 1])) ? 1 : 0 }); });
+    [].forEach.call(D.querySelectorAll('iframe,frame'), function (f) { var k = keys(f.getAttribute('src') || ''); M.frames.push({ n: f.name || f.id || '', to: (k.host || '') + (k.path || '') }); });
+    var fm = D.querySelectorAll('form'); M.forms = [].map.call(fm, function (f) { var k = keys(f.getAttribute('action') || ''); return { n: f.name || f.id || '', to: (k.host || '') + k.path, m: (f.method || 'get').toLowerCase(), enc: f.enctype || '' }; }).slice(0, 10);
+    return M;
+  }
+  /* ---------- the strip while mapping is on (it follows the screen on wide pages, like the panel) ---------- */
+  var host = null, R = null, VV = window.visualViewport, sent = 0, until = 0, timer = 0, stopped = false;
+  function strip() {
+    if (host && host.isConnected) return R; host = document.createElement('div'); host.id = 'daftr-map';
+    host.setAttribute('style', 'position:fixed;z-index:2147483647;left:0;top:0;margin:0;padding:0;border:0;transform-origin:0 0');
+    R = host.attachShadow ? host.attachShadow({ mode: 'open' }) : host;
+    R.innerHTML = '<style>:host{all:initial}*{box-sizing:border-box;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}' +
+      '.m{display:flex;align-items:center;gap:8px;margin:8px;padding:6px 6px 6px 10px;background:#0F2A4A;color:#fff;border-radius:22px;box-shadow:0 4px 16px rgba(15,42,74,.3);font-size:13.5px;line-height:1.3;max-width:440px;width:calc(100% - 16px)}' +
+      '.d{width:10px;height:10px;border-radius:50%;background:#FFC83D;flex:none;animation:p 1.6s infinite}@keyframes p{50%{opacity:.35}}' +
+      '.t{flex:1;min-width:0}.t b{display:block}.t span{display:block;color:#C9D4E3;font-size:12px}' +
+      'button{font:inherit;font-size:13px;font-weight:700;border:0;border-radius:16px;background:#FFC83D;color:#0F2A4A;padding:7px 12px;min-height:34px;cursor:pointer;flex:none}</style>' +
+      '<div class="m" role="status"><i class="d"></i><span class="t"><b>Daftr is mapping this site</b><span id="s"></span></span><button id="x" type="button">Stop</button></div>';
+    R.getElementById('x').addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); stop(true); });
+    (document.body || document.documentElement).appendChild(host); place(); return R;
+  }
+  function place() { if (!host) return; if (!VV || VV.width * (VV.scale || 1) >= 900) {   // a phone's screen, even on a page wider than the phone
+    host.style.left = 'auto'; host.style.right = '0'; host.style.width = '440px'; host.style.transform = ''; return; }
+    var sc = VV.scale || 1; host.style.width = Math.round(VV.width * sc) + 'px'; host.style.transform = sc !== 1 ? 'scale(' + (1 / sc) + ')' : ''; host.style.left = VV.offsetLeft + 'px'; host.style.top = VV.offsetTop + 'px'; }
+  if (VV) { VV.addEventListener('resize', function () { requestAnimationFrame(place); }); VV.addEventListener('scroll', function () { requestAnimationFrame(place); }); }
+  function line(t) { var s = strip().getElementById('s'); if (s) s.textContent = t; }
+  function tell() { var m = Math.max(0, Math.ceil((until - Date.now()) / 60000)), n = (SS.get('daftrMapN') || 0) + sent; line(n + (n === 1 ? ' page' : ' pages') + ' mapped on this tab · ' + m + ' min left. Browse every page; never press Save.'); }
+  function stop(ask) {
+    stopped = true; clearInterval(timer); LS.set({ t: Date.now(), mgr: 1, on: 0 }); if (host) host.remove(); host = null;
+    if (ask) T.srv('pmapOff', {}).catch(function () {});
+  }
+  /* ---------- the pages ---------- */
+  var last = '';
+  function send() {
+    if (stopped || !until) return; if (Date.now() > until) return stop(false);
+    var docs = [{ D: document, f: '' }];
+    [].forEach.call(document.querySelectorAll('iframe,frame'), function (fr, i) { try { var d = fr.contentDocument; if (d && d.body && d.location.host === location.host && d.body.innerHTML.length > 50) docs.push({ D: d, f: fr.name || fr.id || 'frame' + i, p: d.location.pathname }); } catch (e) {} });
+    docs.forEach(function (x) {
+      var M; try { M = snap(x.D); } catch (e) { return; }
+      var shape = JSON.stringify([M.fields.map(function (f) { return f.k + f.n + (f.o ? f.o.length : ''); }), M.buttons.map(function (b) { return b.t; }), M.links.map(function (l) { return l.t; }), M.tables.map(function (t) { return t.h.join(); }), M.headings]);
+      var path = x.p || location.pathname, sig = hash(path + '|' + x.f + '|' + shape), done = SS.get('daftrMapSig') || [];
+      if (done.indexOf(sig) >= 0) return; done.push(sig); SS.set('daftrMapSig', done.slice(-300));
+      var V = SS.get('daftrMapVia'), via = V && Date.now() - V.at < 60000 ? V : null;
+      M.from = via ? via.from : scrub(keys(document.referrer).path || ''); if (via) M.via = via.t; M.q = keys(location.href).q; M.title = scrub(x.D.title); M.w = window.innerWidth;
+      T.srv('pmap', { host: location.hostname, path: path, frame: x.f, title: scrub(x.D.title || ''), sig: sig, map: M }).then(function (r) {
+        if (r && r.off) return stop(false); if (r && r.ok) { sent++; tell(); }
+      }).catch(function () {});
+    });
+  }
+  var mo = null, deb = 0;
+  function watch() {
+    document.addEventListener('click', function (e) { var b = e.target && e.target.closest && e.target.closest('a,button,input[type=submit],input[type=button],input[type=image],[onclick],[role=button]'); if (!b || (host && host.contains(b))) return;
+      SS.set('daftrMapVia', { t: scrub(b.textContent || b.value || b.title || b.getAttribute('aria-label') || '').slice(0, 80), from: location.pathname, at: Date.now() }); }, true);
+    document.addEventListener('change', function (e) { var el = e.target; if (el && el.tagName === 'SELECT') SS.set('daftrMapVia', { t: 'chose in ' + (labelOf(el, document) || el.name || 'a list'), from: location.pathname, at: Date.now() }); }, true);
+    if (window.MutationObserver) { mo = new MutationObserver(function (L) { if (L.every(function (m) { return host && host.contains(m.target); })) return; clearTimeout(deb); deb = setTimeout(send, 1500); }); mo.observe(document.documentElement, { childList: true, subtree: true }); }
+    window.addEventListener('pagehide', function () { SS.set('daftrMapN', (SS.get('daftrMapN') || 0) + sent); sent = 0; });
+  }
+  function start(r) {
+    until = Number(r.until) || 0; if (!until || Date.now() > until) return; stopped = false;
+    LS.set({ t: Date.now(), mgr: 1, on: 1, until: until }); tell(); timer = setInterval(function () { if (Date.now() > until) stop(false); else { tell(); if (!host || !host.isConnected) { host = null; tell(); } } }, 20000);
+    watch(); setTimeout(send, 900);
+  }
+  /* is mapping on? staff (not allowed) are asked again only after 12 hours; him, at most every 20 seconds */
+  function check() {
+    var c = LS.get(), now = Date.now();
+    if (c && c.mgr === 0 && now - c.t < 43200000) return;
+    if (c && c.on && c.until > now && now - c.t < 120000) return start(c);
+    if (c && c.mgr && !c.on && now - c.t < 20000) return;
+    T.srv('pmapq', {}).then(function (r) { if (!r) return; LS.set({ t: Date.now(), mgr: r.mgr ? 1 : 0, on: r.on ? 1 : 0, until: r.until || 0 }); if (r.on) start(r); }).catch(function () {});
+  }
+  window.__daftrMapStart = function () { return T.srv('pmapOn', {}).then(function (r) { if (r && r.on) { SS.set('daftrMapSig', []); start(r); } return r; }); };
+  window.__daftrMapState = function () { return { on: !!until && !stopped && Date.now() < until, until: until, sent: sent }; };
+  var go = function () { setTimeout(check, 600); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
+}
+
 /* 27.0.0 the Daftr panel in the Daftr app: its transport. The app keeps the panel's key and asks Daftr (op pnl27K). */
 (function () {
   var C = window.__daftrCall; if (!C || typeof daftrPanel !== 'function') return;
   var need = 'Update the Daftr app to 1.1 for the Daftr panel: Me, Daftr app, Update.';
-  daftrPanel({
+  var T = {
     app: 1,
     srv: function (op, b) { return C('pnl', { body: Object.assign({}, b || {}, { op: op }) }).then(function (r) {
       if (!r || (!r.r && !r.err)) throw new Error(need); if (r.err) throw new Error(r.err); if (r.r.ok === false) throw new Error(r.r.error || 'Daftr could not answer.'); return r.r; }); },
     paper: function (app) { return C('paper', { app: app }).then(function (r) { if (!r || (!r.fill && !r.err)) throw new Error(need); if (r.err) throw new Error(r.err); return r.fill; }); },
     open: function (go, args) { C('todaftr', { go: go, args: args || {} }); }
-  });
+  };
+  daftrPanel(T); if (typeof daftrMap === 'function') daftrMap(T);   // 27.1.0 Map this portal
 })();
