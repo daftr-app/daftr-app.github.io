@@ -471,15 +471,24 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
     say('Sending to Daftr', P.length + ' pending' + (KIND === 'year' ? ', ' + (all.length - P.length) + ' disposed or reverted' : ''), 98);
     var rr; try { rr = await call({ action: 'rd25KRp', kind: KIND, rows: all.map(function (x) { var y = Object.assign({}, x); delete y.btn; return y; }), complete: KIND === 'daily' && !gaps.length, cards: cards }); } catch (e) { return fail(e.message); }
     var cardTxt = cards ? '\nProperty cards: ' + cardN + (rr.cards && rr.cards.err ? ' (not saved: ' + rr.cards.err + ')' : rr.cards ? ', ' + rr.cards.added + ' new' : '') : '';
-    var line = P.length + ' pending read' + (check.portal != null ? ', portal shows ' + check.portal : '') + '.' + (notIn.length ? '\nNot in the Statistics list: ' + notIn.join(', ') + '.' : '') + (KIND === 'daily' ? '\nForwarded: ' + fwdOk + (fwdNo ? ', not forwarded: ' + fwdNo + ' (see Daftr, Check these)' : '') + '.' : '') + cardTxt + (errs.length ? '\n' + errs.length + ' problems: listed in Daftr.' : '');
+    var line = P.length + ' pending read' + (check.portal != null ? ', portal shows ' + check.portal : '') + '.' + (notIn.length ? '\nNot in the Statistics list: ' + notIn.join(', ') + '.' : '') + (KIND === 'daily' ? '\nForwarded: ' + fwdOk + (fwdNo ? ', not forwarded: ' + fwdNo + '.\n' + fwdLog.filter(function (x) { return !x.ok; }).slice(0, 4).map(function (x) { return x.ref + ': ' + String(x.note || '').replace(/^Not forwarded: /, ''); }).join('\n') + (fwdNo > 4 ? '\n(more in Daftr)' : '') + '\nForward these by hand today.' : '.') : '') + cardTxt + (errs.length ? '\n' + errs.length + ' problems: listed in Daftr.' : '');
     await finish(ok ? 'OK' : 'MISMATCH', all.length, { check: check, grid: grid, sum: sum, cards: cardN, fwd: KIND === 'daily' ? { ok: fwdOk, no: fwdNo } : null, fin: KIND === 'year' ? 1 : 0, chunk: KIND === 'year' ? 0 : null },
       (ok ? 'Read OK' : 'Mismatch') + (KIND === 'year' ? ': this year read' : ': sent to Daftr at ' + atHm()), line, ok ? 'ok' : 'warn');
 
     /* one application: Process, tick and pick NT, Girdawar, Patwari, remark, Submit. Its number is checked first. */
     async function rpForward(r, ph) {
-      try { var dl = await listOf({ v: r.svc, name: r.svc_name }, 'p'), tr = null;
-        [].forEach.call(dl.querySelectorAll('input[name$="btnProcessApplication"]'), function (b) { var row = b.closest('tr'); if (row && row.cells[0] && txt(row.cells[0]) === r.app_no) tr = row; });
-        if (!tr) return { ok: 0, note: 'No longer in the pending list' };
+      try { /* 27.0.1: every forward starts from a FRESH dashboard (after Change of Land Use or an earlier Submit, the old page made
+               Revenue Plus show no list: every forward from 18 Dec 2:19 PM failed), checks the list is this service's, and tries twice */
+        var dl = null, tr = null, seen = '';
+        for (var at = 0; at < 2 && !tr; at++) { var fd = await page(DEF); if (lost(fd)) return { lost: 1 }; if (!fd.getElementById('form1')) return { changed: 1 }; cur = fd;
+          dl = await listOf({ v: r.svc, name: r.svc_name }, 'p');
+          var lb2 = dl.querySelector('[id$="serviceIdNameTehsil"]'), lt2 = lb2 ? txt(lb2).replace(/^for service type\s*:\s*/i, '') : '', nb = dl.querySelectorAll('input[name$="btnProcessApplication"]').length;
+          seen = lt2 && lt2.toLowerCase() !== String(r.svc_name).toLowerCase() ? 'the portal showed the list of ' + lt2 : !nb ? 'the portal showed no ' + r.svc_name + ' list' : 'the ' + r.svc_name + ' list (' + nb + ' files) does not have it';
+          if (lt2 && lt2.toLowerCase() !== String(r.svc_name).toLowerCase()) { await sleep(800); continue; }
+          [].forEach.call(dl.querySelectorAll('input[name$="btnProcessApplication"]'), function (b) { var row = b.closest('tr'); if (row && row.cells[0] && txt(row.cells[0]) === r.app_no) tr = row; });
+          if (!tr && nb) break;   // a real list without it: moved on the portal already
+          if (!tr) await sleep(800); }
+        if (!tr) return { ok: 0, note: 'Not forwarded: ' + seen };
         var dp = tr.querySelector('td[id*="tdDaysPassed"]'); if (dp && !/blue/i.test(String(dp.getAttribute('style') || ''))) return { ok: 1, note: 'Already forwarded on the portal' };
         var b0 = tr.querySelector('input[name$="btnProcessApplication"]'), L = formList(dl.getElementById('form1')); L = fset(L, '__EVENTTARGET', ''); L = L.filter(function (x) { return !/ScriptManager/i.test(x[0]); }); L.push([b0.name, b0.value || 'Process']);
         var f = await page(DEF, L); if (lost(f)) return { lost: 1 };
@@ -505,4 +514,4 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
     }
   }
 };
-window.__daftrRdVer = "2.6.0";
+window.__daftrRdVer = "2.6.1";
