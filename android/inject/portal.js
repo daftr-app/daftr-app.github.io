@@ -17,6 +17,42 @@
   N.onmessage = function (e) { var m; try { m = JSON.parse(e.data); } catch (x) { return; } if (m.i) { var f = wait[m.i]; delete wait[m.i]; if (f) f(m.r || {}); return; } if (m.ev && TOP) onEvent(m.ev, m.d || {}); };
   window.__daftrCall = call;
 
+  /* ---------- 0. 26.0.4: boxes JanSugam writes into a blank frame ----------
+   * JanSugam builds some boxes (the application history, the papers to sign) by writing a page into a blank frame. The
+   * JanSugam helper does not serve such a frame, so Android names the app on the frame's calls and JanSugam answers them
+   * with its "get our app" picture ("HTML reply from the server"). The app fetches the frame's plain files itself
+   * (1.0.3); here the frame's calls (DWR, jQuery, fetch) say XMLHttpRequest, as a browser's do. A synchronous call says it
+   * too, wherever it is made. A frame the helper serves is left alone. */
+  var HOST = location.hostname;
+  function arm(W) { xrw(W); dsc(W); }
+  function xrw(W) {
+    try {
+      if (!W || W.__daftrXrw || HOST !== 'jansugam.jk.gov.in') return; W.__daftrXrw = 1;
+      var helped = function () { try { return !!(W.navigator.serviceWorker && W.navigator.serviceWorker.controller); } catch (e) { return false; } };
+      var mine = function (u) { try { return new URL(String(u), W.location.href).hostname === HOST; } catch (e) { return false; } };
+      var P = W.XMLHttpRequest.prototype, O = P.open, S = P.send, H = P.setRequestHeader;
+      P.open = function (m, u, a) { this.__dx = mine(u) && (a === false || !helped()) ? 1 : 0; return O.apply(this, arguments); };
+      P.setRequestHeader = function (k) { if (/^x-requested-with$/i.test(String(k))) this.__dx = 0; return H.apply(this, arguments); };
+      P.send = function () { if (this.__dx) { this.__dx = 0; try { H.call(this, 'X-Requested-With', 'XMLHttpRequest'); } catch (e) {} } return S.apply(this, arguments); };
+      var F = W.fetch;
+      if (F) W.fetch = function (input, init) {
+        try { var u = typeof input === 'string' || input instanceof W.URL ? String(input) : input && input.url;
+          if (!helped() && mine(u)) { var h = new W.Headers((init && init.headers) || (input && typeof input === 'object' && input.headers) || {});
+            if (!h.has('X-Requested-With')) { h.set('X-Requested-With', 'XMLHttpRequest'); init = Object.assign({}, init || {}, { headers: h }); } } } catch (e) {}
+        return F.call(this, input, init); };
+    } catch (e) {}
+  }
+  /* the page's own frames (and theirs), as JanSugam adds and fills them */
+  function frames(D, depth) {
+    if (!D || depth > 3) return; var L; try { L = D.getElementsByTagName('iframe'); } catch (e) { return; }
+    for (var i = 0; i < L.length; i++) { var f = L[i], W = null;
+      try { W = f.contentWindow; if (!W || !W.document) continue; } catch (e) { continue; }   // another site's frame
+      arm(W);
+      if (!f.__daftrL) { f.__daftrL = 1; f.addEventListener('load', function (e) { try { arm(e.target.contentWindow); frames(e.target.contentDocument, 1); } catch (x) {} }); }
+      try { frames(W.document, depth + 1); } catch (e) {}
+    }
+  }
+
   /* 26.0.2: JanSugam answers an app with only a "get our app" picture, because Android names the app on every page.
    * The app serves a small helper (daftr-sw.js, from android/inject/sw.js) that sends JanSugam's pages the way a browser
    * does. Register it here, and if this page is that picture, open it once more through the helper. */
@@ -185,24 +221,32 @@
     if (ev === 'bg') { bg(!!d.on); return; }
   }
 
-  /* ---------- 5. the DSC signer (the Tehsildar's app only) ---------- */
-  if (window.__daftrSign) {
-    var SIG = /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\]):8020(\/signer\/[^?#]*)/i;
-    var XO = XMLHttpRequest.prototype.open, XS = XMLHttpRequest.prototype.send;
+  /* ---------- 5. the DSC signer (the Tehsildar's app only) ----------
+   * 26.0.4: also in a blank frame JanSugam writes a box into (see 0), where this script may not run by itself. */
+  var SIG = /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\]):8020(\/signer\/[^?#]*)/i;
+  function dsc(W) {
+    if (!window.__daftrSign || !W || W.__daftrDsc) return; W.__daftrDsc = 1;
+    var XP = W.XMLHttpRequest.prototype, XO = XP.open, XS = XP.send;
     var done = function (x, out) { var path = x.__dsc.path, P = function (k, v) { try { Object.defineProperty(x, k, { configurable: true, get: function () { return v; } }); } catch (e) {} };
       P('readyState', 4); P('status', 200); P('statusText', 'OK'); P('responseText', out); P('responseURL', 'https://127.0.0.1:8020' + path);
       var resp = out; if (x.responseType === 'json') { try { resp = JSON.parse(out); } catch (e) { resp = null; } } P('response', resp);
       x.getResponseHeader = function (h) { return /content-type/i.test(h) ? 'application/json; charset=UTF-8' : null; };
       x.getAllResponseHeaders = function () { return 'content-type: application/json; charset=UTF-8\r\n'; };
       ['readystatechange', 'load', 'loadend'].forEach(function (t) { try { x.dispatchEvent(t === 'readystatechange' ? new Event(t) : new ProgressEvent(t, { lengthComputable: true, loaded: out.length, total: out.length })); } catch (e) {} }); };
-    XMLHttpRequest.prototype.open = function (m, u, async) { var r = SIG.exec(String(u)); this.__dsc = r ? { path: r[2], sync: async === false } : null; return XO.apply(this, arguments); };
-    XMLHttpRequest.prototype.send = function (body) { var x = this, s = x.__dsc; if (!s) return XS.apply(this, arguments);
+    XP.open = function (m, u, async) { var r = SIG.exec(String(u)); this.__dsc = r ? { path: r[2], sync: async === false } : null; return XO.apply(this, arguments); };
+    XP.send = function (body) { var x = this, s = x.__dsc; if (!s) return XS.apply(this, arguments);
       var b = body == null ? '' : typeof body === 'string' ? body : String(body);
       if (s.sync) { var out = window.DaftrSignSync ? String(window.DaftrSignSync.route(s.path, b)) : '{"status":"error","errorMessage":"The DSC signer is not in this app."}'; done(x, out); return; }
       call('sign', { path: s.path, body: b }).then(function (r) { done(x, JSON.stringify(r || {})); }); };
-    var F = window.fetch;
-    if (F) window.fetch = function (input, init) { var u = typeof input === 'string' ? input : input && input.url, r = SIG.exec(String(u || '')); if (!r) return F.apply(this, arguments);
+    var F = W.fetch;
+    if (F) W.fetch = function (input, init) { var u = typeof input === 'string' ? input : input && input.url, r = SIG.exec(String(u || '')); if (!r) return F.apply(this, arguments);
       var b = init && init.body != null ? String(init.body) : '';
       return call('sign', { path: r[2], body: b }).then(function (o) { return new Response(JSON.stringify(o || {}), { status: 200, headers: { 'Content-Type': 'application/json' } }); }); };
+  }
+  arm(window);
+  if (HOST === 'jansugam.jk.gov.in') {
+    var look = 0, scan0 = function () { look = 0; frames(document, 0); };
+    try { new MutationObserver(function () { if (!look) look = setTimeout(scan0, 0); }).observe(document, { childList: true, subtree: true }); } catch (e) {}
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', scan0); else scan0();
   }
 })();
