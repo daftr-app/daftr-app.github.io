@@ -883,6 +883,62 @@ function daftrPanel(T) {
     on('#hd', function () { tog(false); });
   }
 
+  /* ---------- 27.1.13 RCCMS for both court JAs: the task taken in Daftr, its page filled; the JA presses Save ---------- */
+  var nm = function (k) { return document.querySelector('[name$="$' + k + '"]') || document.querySelector('[id$="_' + k + '"]'); };
+  var ymd = function (d) { var p = String(d || '').split('/'); return p.length === 3 ? p[2] + '-' + p[1] + '-' + p[0] : d; };
+  function rcPick(sel, want) { if (!sel || !want) return 0; var W = norm(want), o = [].find.call(sel.options, function (x) { return norm(x.text) === W; }) || [].find.call(sel.options, function (x) { return W && norm(x.text).indexOf(W) >= 0; });
+    if (!o) return -1; mark(sel, GREEN); if (sel.value === o.value) return 1; setVal(sel, o.value); return 2; }
+  function put(el, v, date) { if (!el || !v) return 0; if (el.type === 'date') v = ymd(v); if (el.value === v) { mark(el, GREEN); return 1; } if (el.readOnly && !date) return 0; setVal(el, v); mark(el, GREEN); return 1; }
+  function once(k, fn) { var K = 'daftrRcOnce', M = SS.get(K) || {}; if (M[k] && Date.now() - M[k] < 60000) return false; M[k] = Date.now(); SS.set(K, M); fn(); return true; }
+  function caseRow(no) { if (!no) return null; var N = norm(no), R = [].find.call(document.querySelectorAll('tr'), function (tr) { return tr.querySelector('td') && norm(txt(tr)).indexOf(N) >= 0 && !tr.querySelector('tr'); });
+    if (R) { R.style.outline = '3px solid ' + SAFF; R.style.outlineOffset = '-2px'; try { R.scrollIntoView({ block: 'center' }); } catch (e) {} } return R; }
+  function rcFill(t) { var f = t.f || {}, did = [], you = [], k = t.kind, r;
+    if (k === 'DIARY' || k === 'POSTPONE') { r = rcPick(nm('DDL_HDate'), k === 'DIARY' ? f.date : f.old); if (r === 2) { SS.set('daftrRcGo', { tk: t.tk, t: Date.now() }); return { wait: 1 }; } if (r === -1) you.push('date ' + (k === 'DIARY' ? f.date : f.old) + ' is not in the list'); else if (r) did.push('Date');
+      if (caseRow(f.case)) you.push('tap Select on the row of ' + f.case + ' if the form is not open yet');
+      if (k === 'DIARY') { var el = remarkBox('') || nm('remarks') || document.querySelector('textarea:not([readonly])'); if (el && t.text && el.value !== t.text) { putIn(el, t.text); did.push('Proceedings'); }
+        var nd = byLabel(/next\s*(hearing)?\s*date/i, 'input'); nd = nd ? nd.el : nm('NHdate') || nm('Next_HDate') || nm('txt_nexthearingdate'); if (put(nd, f.next, 1)) did.push('Next date');
+        var st = byLabel(/stage|purpose/i, ''); if (st && st.el.tagName === 'SELECT' && f.stage && rcPick(st.el, f.stage) > 0) did.push('Stage'); }
+      else { if (put(nm('NHdate'), f.next, 1)) did.push('New date'); var rm = nm('remarks'); if (rm && f.why && rm.value !== f.why) { putIn(rm, f.why); did.push('Remarks'); } } }
+    else if (k === 'FIRST') { var a = nm('txt_ackno_filter'); if (a && t.ack && a.value !== t.ack) { put(a, t.ack); did.push('Ack No'); var b = nm('btn_filter'); if (b) { once('s' + t.tk, function () { b.click(); }); return { wait: 1 }; } }
+      if (put(nm('Next_HDate'), f.next, 1)) did.push('First hearing date'); else if (!f.next) you.push('the date: set it in Daftr Court cases first'); caseRow(f.case); }
+    else if (k === 'NOTICE') { var c = nm('txt_CaseNo'); if (c && f.case && norm(c.value) !== norm(f.case)) { put(c, f.case); did.push('Case No'); var sh = nm('cmd_display'); if (sh) { once('n' + t.tk, function () { sh.click(); }); return { wait: 1 }; } }
+      r = rcPick(nm('DDL_NoticeStatus'), f.status); if (r > 0) did.push('Status ' + f.status); else if (r === -1) you.push('status ' + f.status); caseRow(f.who); if (nm('FileUpload1')) you.push('upload the served copy if RCCMS asks'); }
+    else if (k === 'SMS' || k === 'PSMS') { r = rcPick(nm('DDL_CDate'), f.next); if (r === 2) { SS.set('daftrRcGo', { tk: t.tk, t: Date.now() }); return { wait: 1 }; } if (r > 0) did.push('Date ' + f.next); else if (r === -1) you.push('date ' + f.next + ' is not in the list'); you.push('choose the parties, check the message, then Send SMS'); }
+    return { did: did, you: you }; }
+  async function rcTake(t, force) { try { var r = await T.srv('rctake', { tk: t.tk, force: force ? 1 : 0 }); return r; } catch (e) { return { ok: 0, why: e.message }; } }
+  var saved = 0;
+  var G0 = function () { var g = SS.get('daftrRcGo'); return g && Date.now() - g.t < 600000; };
+  async function rcBoot() {
+    var path = location.pathname, r; try { r = await T.srv('rcme', { path: path }); } catch (e) { if (KIND === 'form') return rcForm(); return; }
+    var L = r.list || [], mine = r.task, here = function (x) { return x && (x.page || '').toLowerCase() === path.toLowerCase(); }, body = norm(txt(document.body)).slice(0, 400000);
+    if (/saved successfully|updated successfully|successfully (saved|updated|submitted|sent)|record (has been )?(saved|updated)|sms sent/i.test(txt(document.body)) && G0()) { SS.set('daftrRcGo', null); saved = 1; }
+    var t = here(mine) ? mine : L.find(function (x) { return x.f && x.f.case && body.indexOf(norm(x.f.case)) >= 0; }) || null, G = SS.get('daftrRcGo');
+    if (!t && G && Date.now() - G.t < 600000) t = L.find(function (x) { return x.tk === G.tk; }) || null;
+    if (!t && mine && mine.page) { bar('Your RCCMS task: ' + mine.title, 'Daftr opens its page; you were on another page', [chip(mine.late ? mine.late + ' days late' : 'due ' + mine.due, mine.late ? 'r' : 'a')]);
+      sheet('<div class="sec"><button class="s" id="gp">Open the page for this task</button>' + (L.length ? '<div class="hi">' + L.length + ' other task' + (L.length > 1 ? 's' : '') + ' belong to this page.</div>' : '') + '<button id="hd">Hide</button></div>');
+      on('#gp', function () { location.href = mine.page; }); on('#hd', function () { tog(false); }); if (!L.length) return; }
+    if (!t && L.length === 1) t = L[0];
+    if (!t && !L.length) { if (KIND === 'form') return rcForm(); return; }
+    var draw = function (t) {
+      var who = t.on && t.on_id !== (r.me || '') && !(mine && mine.tk === t.tk) ? t.on : '';
+      bar('RCCMS: ' + t.title, saved ? 'Saved on RCCMS. The next read ticks it' + (t.self ? ', or tap Done.' : '.') : who ? who + ' is on it' : 'Daftr fills this page. You check and press Save.', [chip(t.late ? t.late + (t.late === 1 ? ' day late' : ' days late') : 'due ' + t.due, t.late ? 'r' : 'a')]);
+      var f = t.f || {}, rows = [['Case', f.case], ['Date', f.date], ['Old date', f.old], ['New / next date', f.next], ['Stage', f.stage], ['Reason', f.why], ['Notice status', f.status], ['Party', f.who], ['Cases', (f.cases || []).join(', ')]].filter(function (x) { return x[1]; });
+      sheet('<div class="sec"><table>' + rows.map(function (x) { return '<tr><td>' + esc(x[0]) + '</td><td><b>' + esc(x[1]) + '</b></td></tr>'; }).join('') + '</table>' + (t.text ? '<div class="dr on"><div>' + esc(t.text) + '</div></div>' : '') +
+        (who ? '<div class="n a">' + esc(who) + ' took this task. Take it only if they asked you.</div><button id="tk">Take it over</button>' : '<button class="s" id="fl">Fill this page</button>') +
+        (t.self ? '<button id="dn">Done on RCCMS</button>' : '<div class="hi">The next RCCMS read ticks it.</div>') +
+        (L.length > 1 ? '<h4>Other tasks on this page</h4>' + L.filter(function (x) { return x.tk !== t.tk; }).map(function (x) { return '<button data-tk="' + esc(x.tk) + '">' + esc(x.title) + (x.on ? ' · ' + esc(x.on) : '') + '</button>'; }).join('') : '') +
+        '<button id="hd">Hide</button><ol class="hi">' + (t.steps || []).map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ol></div>');
+      var go = async function () { if (!(mine && mine.tk === t.tk)) { var c = await rcTake(t, 0); if (c && c.ok === 0 && c.on) { t.on = c.on; return draw(t); } mine = t; }
+        var x = rcFill(t); if (x.wait) { SS.set('daftrRcGo', { tk: t.tk, t: Date.now() }); return note('g', 'Wait: RCCMS is loading the page. Daftr goes on by itself.'); }
+        note(x.did.length ? 'g' : 'a', (x.did.length ? 'Filled: ' + x.did.join(', ') + '. ' : 'Nothing to fill yet. ') + (x.you.length ? 'Yours: ' + x.you.join('; ') + '. ' : '') + 'Check, then press Save.'); };
+      on('#fl', go); on('#tk', async function () { await rcTake(t, 1); mine = t; t.on = ''; draw(t); go(); });
+      on('#dn', async function () { try { await T.srv('rcdone', { tk: t.tk }); note('g', 'Ticked as done. Thank you.'); SS.set('daftrRcGo', null); } catch (e) { note('a', e.message); } });
+      on('[data-tk]', function (b) { var y = L.find(function (x) { return x.tk === b.getAttribute('data-tk'); }); if (y) draw(y); }); on('#hd', function () { tog(false); });
+      if (G && G.tk === t.tk && Date.now() - G.t < 600000) go(); else if (here(mine) && mine.tk === t.tk) { tog(true); }
+    };
+    draw(t);
+  }
+
   /* ---------- papers downloaded on the portal go with the file in Daftr ---------- */
   document.addEventListener('click', function (e) { var a = e.target && e.target.closest && e.target.closest('a[href^="blob:"],a[href^="data:"]'); if (!a || !APP) return; var app = APP;
     fetch(a.href).then(function (r) { return r.blob(); }).then(function (b) { if (!b.size || b.size > 2000000) return; return new Promise(function (res) { var fr = new FileReader(); fr.onload = function () { res(String(fr.result).replace(/^data:[^,]*,/, '')); }; fr.readAsDataURL(b); })
@@ -898,7 +954,7 @@ function daftrPanel(T) {
     if (relogin()) return;
     if (PORTAL === 'rp' && (KIND === 'fard' || KIND === 'form' || appOnPage())) return rpForm(KIND === 'fard');
     if (PORTAL === 'aas' && KIND === 'form') return aasForm();
-    if (PORTAL === 'rc' && KIND === 'form') return rcForm();
+    if (PORTAL === 'rc') return rcBoot();
   }
   var go = function () { setTimeout(function () { boot().catch(function (e) { try { console.warn('Daftr panel: ' + (e && e.message)); } catch (x) {} }); }, 400); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
