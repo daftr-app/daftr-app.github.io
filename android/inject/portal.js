@@ -902,23 +902,28 @@ function daftrMap(T) {
   var host = null, R = null, VV = window.visualViewport, sent = 0, until = 0, timer = 0, stopped = false;
   function strip() {
     if (host && host.isConnected) return R; host = document.createElement('div'); host.id = 'daftr-map';
-    host.setAttribute('style', 'position:fixed;z-index:2147483647;left:0;top:0;margin:0;padding:0;border:0;transform-origin:0 0');
+    host.setAttribute('style', 'position:fixed;z-index:2147483647;left:auto;right:0;top:55%;margin:0;padding:0;border:0;transform-origin:0 0;pointer-events:none');
     R = host.attachShadow ? host.attachShadow({ mode: 'open' }) : host;
+    /* 27.1.8 a small pill on the right edge (his photo 20 Dec: the wide strip at the top covered the portal's own menu); a tap folds it to a dot */
     R.innerHTML = '<style>:host{all:initial}*{box-sizing:border-box;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}' +
-      '.m{display:flex;align-items:center;gap:8px;margin:8px;padding:6px 6px 6px 10px;background:#0F2A4A;color:#fff;border-radius:22px;box-shadow:0 4px 16px rgba(15,42,74,.3);font-size:13.5px;line-height:1.3;max-width:440px;width:calc(100% - 16px)}' +
-      '.d{width:10px;height:10px;border-radius:50%;background:#FFC83D;flex:none;animation:p 1.6s infinite}@keyframes p{50%{opacity:.35}}' +
-      '.t{flex:1;min-width:0}.t b{display:block}.t span{display:block;color:#C9D4E3;font-size:12px}' +
-      'button{font:inherit;font-size:13px;font-weight:700;border:0;border-radius:16px;background:#FFC83D;color:#0F2A4A;padding:7px 12px;min-height:34px;cursor:pointer;flex:none}</style>' +
-      '<div class="m" role="status"><i class="d"></i><span class="t"><b>Daftr is mapping this site</b><span id="s"></span></span><button id="x" type="button">Stop</button></div>';
+      '.m{pointer-events:auto;display:flex;align-items:center;gap:6px;margin:0 4px 0 0;padding:4px 4px 4px 9px;background:rgba(15,42,74,.92);color:#fff;border-radius:18px;box-shadow:0 3px 12px rgba(15,42,74,.3);font-size:12.5px;line-height:1.2;white-space:nowrap;cursor:pointer;user-select:none}' +
+      '.d{width:9px;height:9px;border-radius:50%;background:#FFC83D;flex:none;animation:p 1.6s infinite}@keyframes p{50%{opacity:.35}}' +
+      '.m.f{padding:6px 8px}.m.f #s,.m.f button{display:none}' +
+      'button{font:inherit;font-size:12.5px;font-weight:700;border:0;border-radius:14px;background:#FFC83D;color:#0F2A4A;padding:5px 10px;min-height:28px;cursor:pointer;flex:none}</style>' +
+      '<div class="m" id="m" role="status" title="Daftr is mapping this site. Tap to fold."><i class="d"></i><b id="n">0</b><span id="s"></span><button id="x" type="button">Stop</button></div>';
     R.getElementById('x').addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); stop(true); });
+    R.getElementById('m').addEventListener('click', function (e) { if (e.target && e.target.id === 'x') return; var m = R.getElementById('m'); m.classList.toggle('f'); SS.set('daftrMapFold', m.classList.contains('f') ? 1 : 0); place(); });
+    if (SS.get('daftrMapFold')) R.getElementById('m').classList.add('f');
     (document.body || document.documentElement).appendChild(host); place(); return R;
   }
-  function place() { if (!host) return; if (!VV || VV.width * (VV.scale || 1) >= 900) {   // a phone's screen, even on a page wider than the phone
-    host.style.left = 'auto'; host.style.right = '0'; host.style.width = '440px'; host.style.transform = ''; return; }
-    var sc = VV.scale || 1; host.style.width = Math.round(VV.width * sc) + 'px'; host.style.transform = sc !== 1 ? 'scale(' + (1 / sc) + ')' : ''; host.style.left = VV.offsetLeft + 'px'; host.style.top = VV.offsetTop + 'px'; }
+  function place() { if (!host) return; if (!VV || VV.width * (VV.scale || 1) >= 900) {   // a computer: right edge, a little below the middle
+      host.style.left = 'auto'; host.style.right = '0'; host.style.top = '55%'; host.style.transform = ''; return; }
+    var sc = VV.scale || 1, w = (host.offsetWidth || 160) / sc; host.style.right = 'auto'; host.style.transform = sc !== 1 ? 'scale(' + (1 / sc) + ')' : '';
+    host.style.left = Math.round(VV.offsetLeft + VV.width - w) + 'px'; host.style.top = Math.round(VV.offsetTop + VV.height * 0.55) + 'px'; }
   if (VV) { VV.addEventListener('resize', function () { requestAnimationFrame(place); }); VV.addEventListener('scroll', function () { requestAnimationFrame(place); }); }
   function line(t) { var s = strip().getElementById('s'); if (s) s.textContent = t; }
-  function tell() { var m = Math.max(0, Math.ceil((until - Date.now()) / 60000)), n = (SS.get('daftrMapN') || 0) + sent; line(n + (n === 1 ? ' page' : ' pages') + ' mapped on this tab · ' + m + ' min left. Browse every page; never press Save.'); }
+  function tell() { var m = Math.max(0, Math.ceil((until - Date.now()) / 60000)), n = (SS.get('daftrMapN') || 0) + sent, r = strip(), b = r.getElementById('n');
+    if (b) b.textContent = n; line((n === 1 ? 'page' : 'pages') + ' mapped · ' + m + ' min'); r.getElementById('m').title = 'Daftr is mapping this site: ' + n + ' pages on this tab, ' + m + ' min left. Never press Save. Tap to fold.'; place(); }
   function stop(ask) {
     stopped = true; clearInterval(timer); LS.set({ t: Date.now(), mgr: 1, on: 0 }); if (host) host.remove(); host = null;
     if (ask) T.srv('pmapOff', {}).catch(function () {});
