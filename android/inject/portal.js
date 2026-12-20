@@ -410,8 +410,8 @@ function daftrPanel(T) {
   /** a stage page's remark: its "Remarks" or "... Report" box, else any box named remark, report, observation or finding */
   var rmkOf = function (o) { return pick(o, /^(remarks?|.*\breport)$/i, /upload|details|additional/i) || pick(o, /remark|report|observation|finding|comment/i, /upload|details|additional|pdf|image|format|select/i); };
   /* the figures each stage and the application give (his idea 1, 19 Dec 3:10 PM), compared side by side */
-  var FIGS = [['say', 'Says'], ['name', 'Name', /^name of (the )?applicant|^applicant'?s? name$|^name$/i, /father|parent|spouse|mother|husband|person upon|guardian/i],
-    ['father', 'Parentage', /parentage|father|husband|spouse/i, /mother|date|address|person upon|occupation/i], ['dob', 'Date of birth', /date of birth/i, /person upon/i],
+  var FIGS = [['say', 'Says'], ['name', 'Name', /^(full )?name of (the )?applicant|^applicant'?s? name$|^name$/i, /father|parent|spouse|mother|husband|person upon|guardian|salutation/i],
+    ['father', 'Parentage', /parentage|father|husband|spouse/i, /mother|date|address|person upon|occupation|salutation/i], ['dob', 'Date of birth', /date of birth/i, /person upon/i],
     ['inc', 'Income', /annual income|total income|family income/i, /words|purpose|source|certificate applied/i], ['cat', 'Category', /caste|category|tribe|community/i, /purpose|certificate applied|sub/i],
     ['res', 'Residing (years)', /residing since|residence since|years of residence|period of residence|residing for|staying since/i], ['land', 'Land', /land holding|area of land|total land|land \(|kanal/i, /purpose|address/i]];
   function landOf(s) { var m = String(s || '').match(/(\d+(?:\.\d+)?)\s*kanals?\b(?:\s*(?:and|&|,)?\s*(\d+(?:\.\d+)?)\s*marlas?\b)?/i); if (m) return m[1] + ' kanal' + (m[2] ? ' ' + m[2] + ' marla' : ''); m = String(s || '').match(/(\d+(?:\.\d+)?)\s*marlas?\b/i); return m ? m[1] + ' marla' : ''; }
@@ -429,7 +429,7 @@ function daftrPanel(T) {
       try { var o = pairsOf(parse(await post(x.go.u, x.go.p))), t = rmkOf(o); dg.pages++; if (t) dg.texts++; else if (!dg.keys) dg.keys = Object.keys(o).slice(0, 12).join('|').slice(0, 200);
         rm.push({ i: i, stage: x.t, who: x.u, at: x.p, act: x.a, text: t, inc: rsOf(t), fig: figOf(o, t), cname: pick(o, /^name of applicant/i), cfather: pick(o, /^parentage/i), cinc: digits(pick(o, /^annual income\s*\(\s*in\s*(₹|rs)/i)) }); } catch (e) { dg.err = String(e && e.message || e).slice(0, 80); }
       await sleep(120); }
-    if (h.cit) { try { var c = pairsOf(parse(await post(h.cit.u, h.cit.p))); app0 = figOf(c, ''); app0.name = pick(c, /name of (the )?applicant/i, /father|parent|spouse|person upon/i); app0.father = pick(c, /parentage|father|husband|spouse/i, /mother/i); app0.inc = digits(pick(c, /annual income/i, /words/i)); dg.app = app0.name ? 1 : 0; } catch (e) { dg.cerr = String(e && e.message || e).slice(0, 80); } }
+    if (h.cit) { try { var c = pairsOf(parse(await post(h.cit.u, h.cit.p))); app0 = figOf(c, ''); app0.name = pick(c, /name of (the )?applicant/i, /father|parent|spouse|person upon|salutation/i); app0.father = pick(c, /parentage|father|husband|spouse/i, /mother|salutation/i); app0.inc = digits(pick(c, /annual income/i, /words/i)); dg.app = app0.name ? 1 : 0; } catch (e) { dg.cerr = String(e && e.message || e).slice(0, 80); } }
     var d = { hist: h.hist.map(function (x) { return { t: x.t, u: x.u, r: x.r, p: x.p, a: x.a }; }), rmk: rm, app: app0, dg: dg }; SS.set('daftrRd2:' + app, { t: Date.now(), d: d }); return d;
   }
 
