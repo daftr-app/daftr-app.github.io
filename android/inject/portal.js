@@ -25,10 +25,10 @@
    * too, wherever it is made. A frame the helper serves is left alone. */
   var HOST = location.hostname;
   /* 27.1.10 RCCMS refuses its old login address when opened straight (his photo 20 Dec: "Requested page is not accessible"
-   * at /FileNotFound1.htm). The right start is https://rccms.jk.gov.in/: go there, once in 20 seconds (no loop). */
+   * at /FileNotFound1.htm). 27.1.12: go straight to the Dept. login page https://rccms.jk.gov.in/login.aspx, once in 20 seconds (no loop). */
   if (TOP && HOST === 'rccms.jk.gov.in' && /^\/FileNotFound1?\.htm/i.test(location.pathname)) {
     var rk = 'daftrRcHome', rt = 0; try { rt = Number(sessionStorage.getItem(rk)) || 0; } catch (e) {}
-    if (Date.now() - rt > 20000) { try { sessionStorage.setItem(rk, String(Date.now())); } catch (e) {} location.replace('https://rccms.jk.gov.in/'); return; }
+    if (Date.now() - rt > 20000) { try { sessionStorage.setItem(rk, String(Date.now())); } catch (e) {} location.replace('https://rccms.jk.gov.in/login.aspx'); return; }
   }
   /* 27.1.11 a readable captcha (his photos 20 Dec, RCCMS login): in Computer view the picture is tiny and the portal's
    * refresh icon sits over it. Daftr shows a big copy of the SAME picture (drawn from the image already on the page, never
