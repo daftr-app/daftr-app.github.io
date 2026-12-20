@@ -30,30 +30,73 @@
     var rk = 'daftrRcHome', rt = 0; try { rt = Number(sessionStorage.getItem(rk)) || 0; } catch (e) {}
     if (Date.now() - rt > 20000) { try { sessionStorage.setItem(rk, String(Date.now())); } catch (e) {} location.replace('https://rccms.jk.gov.in/'); return; }
   }
-  /* 27.1.10 a readable captcha (his photo 20 Dec, RCCMS login): the portal's refresh icon sat over the last letters and the
-   * picture was small. Anything lying over a captcha picture is put below it, and the picture is shown wide. The picture
-   * itself is never fetched again (that would change the captcha). */
+  /* 27.1.11 a readable captcha (his photos 20 Dec, RCCMS login): in Computer view the picture is tiny and the portal's
+   * refresh icon sits over it. Daftr shows a big copy of the SAME picture (drawn from the image already on the page, never
+   * fetched again, so the captcha does not change) in a box at the top of the screen. Tap the copy = the captcha box gets
+   * the cursor; "New captcha" presses the portal's own refresh. The person still types it. */
   if (TOP) (function () {
-    var fix = function () {
+    var VV = window.visualViewport, host = null, R = null, cv = null, cur = null, refr = null, shut = '', src = '';
+    var capIn = function () { return [].filter.call(document.querySelectorAll('input'), function (el) {
+      if (/^(hidden|password|submit|button|image|checkbox|radio)$/i.test(el.type || '')) return false;
+      var k = [el.name, el.id, el.placeholder, el.getAttribute('aria-label'), el.className].join(' ');
+      return /captcha|capcha|verification\s*code|security\s*code/i.test(k) && el.offsetWidth > 0 && el.offsetHeight > 0; })[0]; };
+    var mid = function (r) { return [(r.left + r.right) / 2, (r.top + r.bottom) / 2]; };
+    var capImg = function (inp) {
+      var ir = inp.getBoundingClientRect(), m = mid(ir), best = null, bd = 1e9;
       [].forEach.call(document.querySelectorAll('img'), function (im) {
-        var key = ((im.id || '') + ' ' + (im.name || '') + ' ' + (im.getAttribute('src') || '') + ' ' + (im.alt || '') + ' ' + (im.className || '')).toLowerCase();
-        if (key.indexOf('captcha') < 0 && !/imagehandler|capimg|randomimage|jcaptcha/.test(key)) return;
-        var R = im.getBoundingClientRect(); if (R.width < 20 || R.height < 10) return;
-        if (!im.__daftrCap) { im.__daftrCap = 1; im.style.setProperty('max-width', '100%', 'important'); im.style.setProperty('min-width', Math.min(300, window.innerWidth - 24) + 'px', 'important'); im.style.setProperty('height', 'auto', 'important'); im.style.setProperty('display', 'block', 'important'); }
-        R = im.getBoundingClientRect(); var area = R.width * R.height;
-        [].forEach.call(document.querySelectorAll('a,button,i,span,img,input[type=image],input[type=button],div,svg'), function (el) {
-          if (el === im || el.contains(im) || im.contains(el) || el.__daftrMoved) return; var r = el.getBoundingClientRect(); if (!r.width || !r.height || r.width * r.height > area * 0.6) return;
-          var ox = Math.min(R.right, r.right) - Math.max(R.left, r.left), oy = Math.min(R.bottom, r.bottom) - Math.max(R.top, r.top); if (ox <= 2 || oy <= 2) return;
-          var cs = getComputedStyle(el), pos = cs.position, mover = el; if (pos !== 'absolute' && pos !== 'fixed' && pos !== 'relative' && cs.float === 'none') { var pa = el.parentElement; if (pa && pa !== im.parentElement && !pa.contains(im) && /absolute|relative/.test(getComputedStyle(pa).position) && pa.getBoundingClientRect().width * pa.getBoundingClientRect().height <= area * 0.6) mover = pa; else return; }
-          mover.__daftrMoved = 1; ['position', 'float', 'transform', 'left', 'right', 'top', 'bottom', 'margin'].forEach(function (k) { mover.style.setProperty(k, k === 'position' ? 'static' : k === 'float' ? 'none' : k === 'transform' ? 'none' : k === 'margin' ? '6px 0 0' : 'auto', 'important'); });
-          mover.style.setProperty('display', 'inline-block', 'important');
-        });
-      });
-    };
-    var go = function () { fix(); setTimeout(fix, 800); setTimeout(fix, 2500); };
+        var r = im.getBoundingClientRect(); if (r.width < 40 || r.height < 14 || r.width > 520 || r.height > 180 || !im.complete || !im.naturalWidth) return;
+        var key = ((im.id || '') + ' ' + (im.getAttribute('name') || '') + ' ' + (im.getAttribute('src') || '') + ' ' + (im.alt || '') + ' ' + (im.className || '')).toLowerCase();
+        var named = /captcha|capcha|imagehandler|capimg|randomimage|verif/.test(key), q = mid(r), d = Math.hypot(q[0] - m[0], q[1] - m[1]);
+        if (!named && d > 420) return; if (named) d -= 1000; if (d < bd) { bd = d; best = im; } });
+      return best; };
+    var capRef = function (im) {   // the portal's own refresh: a small clickable thing on or right next to the picture
+      var r = im.getBoundingClientRect(), best = null, bd = 1e9;
+      [].forEach.call(document.querySelectorAll('input[type=image],input[type=button],button,a,i,span,img,svg'), function (el) {
+        if (el === im || el.contains(im)) return; var q = el.getBoundingClientRect(); if (!q.width || q.width > 70 || q.height > 70) return;
+        var k = ((el.id || '') + ' ' + (el.getAttribute('name') || '') + ' ' + (el.getAttribute('title') || '') + ' ' + (el.className && el.className.baseVal != null ? el.className.baseVal : el.className || '') + ' ' + (el.getAttribute('src') || '') + ' ' + (el.getAttribute('onclick') || '') + ' ' + (el.getAttribute('href') || '')).toLowerCase();
+        var clickable = /^(INPUT|BUTTON|A)$/.test(el.tagName) || el.getAttribute('onclick') || /refresh|reload|redo|sync|imagebutton/.test(k); if (!clickable) return;
+        var dx = Math.max(r.left - q.right, q.left - r.right, 0), dy = Math.max(r.top - q.bottom, q.top - r.bottom, 0), d = dx + dy; if (d > 60) return;
+        if (/refresh|reload|redo|sync|imagebutton|captcha/.test(k)) d -= 100; if (d < bd) { bd = d; best = el; } });
+      while (best && !/^(INPUT|BUTTON|A)$/.test(best.tagName) && !best.getAttribute('onclick') && best.parentElement && best.parentElement.tagName !== 'BODY' && /^(I|SPAN|SVG|IMG|path)$/i.test(best.tagName)) {
+        var pa = best.parentElement; if (/^(A|BUTTON)$/.test(pa.tagName) || pa.getAttribute('onclick')) { best = pa; break; } else break; }
+      return best; };
+    var make = function () {
+      host = document.createElement('div'); host.id = 'daftr-cap';
+      host.style.cssText = 'position:fixed;left:0;top:0;z-index:2147483646;transform-origin:0 0;';
+      R = host.attachShadow ? host.attachShadow({ mode: 'open' }) : host;
+      R.innerHTML = '<style>.b{box-sizing:border-box;background:#14213d;color:#fff;font:15px/1.3 Roboto,Arial,sans-serif;padding:8px 10px 10px;border-radius:0 0 12px 12px;box-shadow:0 4px 14px rgba(0,0,0,.35)}'
+        + '.t{display:flex;align-items:center;gap:8px;margin-bottom:6px}.t span{flex:1}.x{background:none;border:0;color:#fff;font-size:22px;padding:0 6px}'
+        + 'canvas{display:block;background:#fff;border-radius:6px;max-width:100%;image-rendering:auto}'
+        + '.n{margin-top:8px;background:#e9c46a;color:#14213d;border:0;border-radius:8px;font:600 15px Roboto,Arial,sans-serif;padding:9px 14px}</style>'
+        + '<div class="b"><div class="t"><span>Captcha, big. Type it in the captcha box.</span><button class="x" id="x" aria-label="Close">×</button></div>'
+        + '<canvas id="c"></canvas><button class="n" id="n">New captcha</button></div>';
+      cv = R.getElementById('c');
+      R.getElementById('x').addEventListener('click', function () { shut = location.href; host.style.display = 'none'; });
+      R.getElementById('n').addEventListener('click', function () { if (refr && document.contains(refr)) refr.click(); });
+      cv.addEventListener('click', function () { var i = capIn(); if (i) { try { i.focus(); } catch (e) {} } });
+      (document.body || document.documentElement).appendChild(host); };
+    var place = function () { if (!host || host.style.display === 'none') return;
+      var sc = VV ? VV.scale || 1 : 1, w = VV ? VV.width * sc : window.innerWidth;
+      host.style.width = Math.round(Math.min(w, 520)) + 'px'; host.style.transform = sc !== 1 ? 'scale(' + (1 / sc) + ')' : '';
+      host.style.left = Math.round((VV ? VV.offsetLeft : 0) + (VV ? (VV.width - Math.min(w, 520) / sc) / 2 : 0)) + 'px';
+      host.style.top = Math.round(VV ? VV.offsetTop : 0) + 'px'; };
+    var draw = function () {
+      try { var c = cv.getContext('2d'); cv.width = cur.naturalWidth; cv.height = cur.naturalHeight; c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height); c.drawImage(cur, 0, 0); } catch (e) {}
+      var sc = VV ? VV.scale || 1 : 1, w = Math.min((VV ? VV.width * sc : window.innerWidth), 520) - 20;
+      cv.style.width = Math.round(Math.min(w, cur.naturalWidth * 4)) + 'px'; cv.style.height = 'auto'; };
+    var tick = function () {
+      var inp = capIn(), im = inp && capImg(inp);
+      if (!im || shut === location.href) { if (host) host.style.display = 'none'; return; }
+      if (!host) make(); host.style.display = 'block';
+      var s = im.currentSrc || im.src;
+      if (im !== cur || s !== src) { cur = im; src = s; refr = capRef(im); if (!im.__daftrCapL) { im.__daftrCapL = 1; im.addEventListener('load', function () { if (cur === im) draw(); }); } draw(); }
+      R.getElementById('n').style.display = refr ? '' : 'none'; place(); };
+    window.__daftrCapTick = tick;
+    var go = function () { tick(); setTimeout(tick, 800); setTimeout(tick, 2500); };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
-    window.addEventListener('load', go);
-    document.addEventListener('click', function () { setTimeout(fix, 900); }, true);
+    window.addEventListener('load', go); setInterval(tick, 1500);
+    document.addEventListener('click', function () { setTimeout(tick, 900); }, true);
+    if (VV) { VV.addEventListener('resize', function () { requestAnimationFrame(place); }); VV.addEventListener('scroll', function () { requestAnimationFrame(place); }); }
   })();
   function arm(W) { xrw(W); dsc(W); }
   function xrw(W) {
