@@ -24,6 +24,37 @@
    * (1.0.3); here the frame's calls (DWR, jQuery, fetch) say XMLHttpRequest, as a browser's do. A synchronous call says it
    * too, wherever it is made. A frame the helper serves is left alone. */
   var HOST = location.hostname;
+  /* 27.1.10 RCCMS refuses its old login address when opened straight (his photo 20 Dec: "Requested page is not accessible"
+   * at /FileNotFound1.htm). The right start is https://rccms.jk.gov.in/: go there, once in 20 seconds (no loop). */
+  if (TOP && HOST === 'rccms.jk.gov.in' && /^\/FileNotFound1?\.htm/i.test(location.pathname)) {
+    var rk = 'daftrRcHome', rt = 0; try { rt = Number(sessionStorage.getItem(rk)) || 0; } catch (e) {}
+    if (Date.now() - rt > 20000) { try { sessionStorage.setItem(rk, String(Date.now())); } catch (e) {} location.replace('https://rccms.jk.gov.in/'); return; }
+  }
+  /* 27.1.10 a readable captcha (his photo 20 Dec, RCCMS login): the portal's refresh icon sat over the last letters and the
+   * picture was small. Anything lying over a captcha picture is put below it, and the picture is shown wide. The picture
+   * itself is never fetched again (that would change the captcha). */
+  if (TOP) (function () {
+    var fix = function () {
+      [].forEach.call(document.querySelectorAll('img'), function (im) {
+        var key = ((im.id || '') + ' ' + (im.name || '') + ' ' + (im.getAttribute('src') || '') + ' ' + (im.alt || '') + ' ' + (im.className || '')).toLowerCase();
+        if (key.indexOf('captcha') < 0 && !/imagehandler|capimg|randomimage|jcaptcha/.test(key)) return;
+        var R = im.getBoundingClientRect(); if (R.width < 20 || R.height < 10) return;
+        if (!im.__daftrCap) { im.__daftrCap = 1; im.style.setProperty('max-width', '100%', 'important'); im.style.setProperty('min-width', Math.min(300, window.innerWidth - 24) + 'px', 'important'); im.style.setProperty('height', 'auto', 'important'); im.style.setProperty('display', 'block', 'important'); }
+        R = im.getBoundingClientRect(); var area = R.width * R.height;
+        [].forEach.call(document.querySelectorAll('a,button,i,span,img,input[type=image],input[type=button],div,svg'), function (el) {
+          if (el === im || el.contains(im) || im.contains(el) || el.__daftrMoved) return; var r = el.getBoundingClientRect(); if (!r.width || !r.height || r.width * r.height > area * 0.6) return;
+          var ox = Math.min(R.right, r.right) - Math.max(R.left, r.left), oy = Math.min(R.bottom, r.bottom) - Math.max(R.top, r.top); if (ox <= 2 || oy <= 2) return;
+          var cs = getComputedStyle(el), pos = cs.position, mover = el; if (pos !== 'absolute' && pos !== 'fixed' && pos !== 'relative' && cs.float === 'none') { var pa = el.parentElement; if (pa && pa !== im.parentElement && !pa.contains(im) && /absolute|relative/.test(getComputedStyle(pa).position) && pa.getBoundingClientRect().width * pa.getBoundingClientRect().height <= area * 0.6) mover = pa; else return; }
+          mover.__daftrMoved = 1; ['position', 'float', 'transform', 'left', 'right', 'top', 'bottom', 'margin'].forEach(function (k) { mover.style.setProperty(k, k === 'position' ? 'static' : k === 'float' ? 'none' : k === 'transform' ? 'none' : k === 'margin' ? '6px 0 0' : 'auto', 'important'); });
+          mover.style.setProperty('display', 'inline-block', 'important');
+        });
+      });
+    };
+    var go = function () { fix(); setTimeout(fix, 800); setTimeout(fix, 2500); };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
+    window.addEventListener('load', go);
+    document.addEventListener('click', function () { setTimeout(fix, 900); }, true);
+  })();
   function arm(W) { xrw(W); dsc(W); }
   function xrw(W) {
     try {
