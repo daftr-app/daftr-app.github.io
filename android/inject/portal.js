@@ -893,6 +893,7 @@ function daftrPanel(T) {
   function caseRow(no) { if (!no) return null; var N = norm(no), R = [].find.call(document.querySelectorAll('tr'), function (tr) { return tr.querySelector('td') && norm(txt(tr)).indexOf(N) >= 0 && !tr.querySelector('tr'); });
     if (R) { R.style.outline = '3px solid ' + SAFF; R.style.outlineOffset = '-2px'; try { R.scrollIntoView({ block: 'center' }); } catch (e) {} } return R; }
   function rcFill(t) { var f = t.f || {}, did = [], you = [], k = t.kind, r;
+    if (k === 'REGISTER') return rcReg(t); if (k === 'DISPOSE') return rcDispose(t);
     if (k === 'DIARY' || k === 'POSTPONE') { r = rcPick(nm('DDL_HDate'), k === 'DIARY' ? f.date : f.old); if (r === 2) { SS.set('daftrRcGo', { tk: t.tk, t: Date.now() }); return { wait: 1 }; } if (r === -1) you.push('date ' + (k === 'DIARY' ? f.date : f.old) + ' is not in the list'); else if (r) did.push('Date');
       if (caseRow(f.case)) you.push('tap Select on the row of ' + f.case + ' if the form is not open yet');
       if (k === 'DIARY') { var el = remarkBox('') || nm('remarks') || document.querySelector('textarea:not([readonly])'); if (el && t.text && el.value !== t.text) { putIn(el, t.text); did.push('Proceedings'); }
@@ -902,9 +903,60 @@ function daftrPanel(T) {
     else if (k === 'FIRST') { var a = nm('txt_ackno_filter'); if (a && t.ack && a.value !== t.ack) { put(a, t.ack); did.push('Ack No'); var b = nm('btn_filter'); if (b) { once('s' + t.tk, function () { b.click(); }); return { wait: 1 }; } }
       if (put(nm('Next_HDate'), f.next, 1)) did.push('First hearing date'); else if (!f.next) you.push('the date: set it in Daftr Court cases first'); caseRow(f.case); }
     else if (k === 'NOTICE') { var c = nm('txt_CaseNo'); if (c && f.case && norm(c.value) !== norm(f.case)) { put(c, f.case); did.push('Case No'); var sh = nm('cmd_display'); if (sh) { once('n' + t.tk, function () { sh.click(); }); return { wait: 1 }; } }
-      r = rcPick(nm('DDL_NoticeStatus'), f.status); if (r > 0) did.push('Status ' + f.status); else if (r === -1) you.push('status ' + f.status); caseRow(f.who); if (nm('FileUpload1')) you.push('upload the served copy if RCCMS asks'); }
+      r = rcPick(nm('DDL_NoticeStatus'), f.status); if (r > 0) did.push('Status ' + f.status); else if (r === -1) you.push('status ' + f.status); caseRow(f.who); if (nm('FileUpload1')) you.push(f.photo ? 'tap Put the served photo in the upload box' : 'upload the served copy if RCCMS asks'); }
     else if (k === 'SMS' || k === 'PSMS') { r = rcPick(nm('DDL_CDate'), f.next); if (r === 2) { SS.set('daftrRcGo', { tk: t.tk, t: Date.now() }); return { wait: 1 }; } if (r > 0) did.push('Date ' + f.next); else if (r === -1) you.push('date ' + f.next + ' is not in the list'); you.push('choose the parties, check the message, then Send SMS'); }
     return { did: did, you: you }; }
+  /* ---------- 28.1.1 RCCMS Part 2: Case Registration from the petition, the served notice photo, the order copy ---------- */
+  var dmy8 = function (d) { return /^\d{4}-\d\d-\d\d$/.test(String(d || '')) ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : String(d || ''); };
+  var pb = function (el) { return !!el && /__doPostBack|WebForm_DoPostBack/.test((el.getAttribute('onchange') || '') + (el.getAttribute('onclick') || '')); };
+  function rad(k, v) { var el = document.querySelector('input[type=radio][name$="$' + k + '"][value="' + v + '"]'); if (!el || el.disabled) return 0; mark(el, GREEN); if (el.checked) return 1; el.click(); return pb(el) ? 2 : 1; }
+  function pickX(sel, want) { if (!sel || !want) return 0; var W = norm(want), o = [].find.call(sel.options, function (x) { return norm(x.text) === W; }); if (!o) return -1; mark(sel, GREEN); if (sel.value === o.value) return 1; setVal(sel, o.value); return 2; }
+  function pickOne(sel, want) { if (!sel || sel.disabled) return 0; var real = [].filter.call(sel.options, function (x) { return x.value && !/^-*\s*select|please select/i.test(x.text); });
+    var r = want ? rcPick(sel, want) : -1; if (r !== -1) return r; if (real.length === 1) { mark(sel, GREEN); if (sel.value === real[0].value) return 1; setVal(sel, real[0].value); return 2; } return -1; }
+  function txIn(el, v) { if (!el || !v || el.disabled) return 0; v = String(v); if (el.maxLength > 0) v = v.slice(0, el.maxLength); if (el.value === v) { mark(el, GREEN); return 1; } if (el.readOnly && !/date|dof/i.test(el.name || '')) return 0; setVal(el, v); mark(el, GREEN); return pb(el) ? 2 : 1; }
+  function rcReg(t) { var g = (t.f || {}).reg || {}, did = [], you = [], r, W = { wait: 1 };
+    var S = [['ddl_service', g.svc, 'Service', 'p'], ['rbl_islegacy', 'N', 'Not a legacy case', 'r'], ['rbl_casetype', g.lrc ? 'R' : 'N', g.lrc ? 'LRC' : 'Non-LRC', 'r'], ['DDL_Provision', g.act, 'Act', 'p'], ['DDL_Rules', g.sec, 'Section', 'x'],
+      ['txt_dof', dmy8(g.filed), 'Date of filing', 't'], ['Impugned_No', g.io_no, 'Impugned order No.', 't'], ['IO_Date', dmy8(g.io_date), 'Its date', 't'], ['IO_Authority', g.io_auth, 'Lower authority', 't'],
+      ['RBL_Stay', g.stay ? 'Y' : 'N', 'Stay', 'r'], ['RBL_Caveat', g.caveat ? 'Y' : 'N', 'Caveat', 'r'], ['RBL_Condonation', g.condone ? 'Y' : 'N', 'Condonation', 'r']];
+    if (g.lrc) S = S.concat([['ddl_dist', g.dist || 'Doda', 'District', 'o'], ['ddl_sd', '', 'Sub-division', 'o'], ['ddl_taluk', g.teh, 'Tehsil', 'o'], ['ddl_hobli', g.halqa, 'Patwar halqa', 'o'], ['ddl_patwar', g.halqa, 'Patwar', 'o'], ['ddl_village', g.village, 'Village', 'o'],
+      ['lbl_khasra_No', g.khasra, 'Khasra', 't'], ['lbl_khewat_No', g.khewat, 'Khewat', 't'], ['Kanal', g.kanal, 'Kanal', 't'], ['Marla', g.marla, 'Marla', 't']]);
+    for (var i = 0; i < S.length; i++) { var k = S[i][0], v = S[i][1], l = S[i][2], how = S[i][3], el = how === 'r' ? document.querySelector('input[type=radio][name$="$' + k + '"]') : nm(k);
+      if (!el || !vis(el) && how !== 'r') continue; if (!v && how !== 'o') { if (k === 'txt_dof' || k === 'ddl_service' || k === 'DDL_Provision') you.push(l.toLowerCase()); continue; }
+      r = how === 'r' ? rad(k, v) : how === 'p' ? rcPick(el, v) : how === 'x' ? pickX(el, v) : how === 'o' ? pickOne(el, v) : txIn(el, v);
+      if (r === 2) { if (how === 't' && !pb(el)) { did.push(l); continue; } return W; } if (r > 0) did.push(l); else if (r === -1) you.push(l.toLowerCase() + (v ? ' (' + v + ' is not in the list)' : '')); }
+    if (nm('Petitioner_Name') && vis(nm('Petitioner_Name'))) you.push('tap a petitioner below to fill, then Add'); else if (nm('Respondent_Name') && vis(nm('Respondent_Name'))) you.push('tap a respondent below to fill, then Add');
+    if (nm('FileUpload2') && vis(nm('FileUpload2'))) you.push('upload the petition here'); if (nm('CheckBox1') && vis(nm('CheckBox1'))) you.push('read, tick the declaration and press Final Submit yourself');
+    return { did: did, you: you }; }
+  function rcParty(t, w, i) { var g = (t.f || {}).reg || {}, p = (g[w] || [])[i]; if (!p) return []; var P = w === 'pet' ? 'Petitioner_' : 'Respondent_', A = w === 'pet' ? 'PAdvocate_Name' : 'RAdvocate_Name', did = [];
+    if (txIn(nm(P + 'Name'), p.name + (p.par ? ' S/o ' + p.par : ''))) did.push('Name'); if (txIn(nm(P + 'Address'), p.addr)) did.push('Address'); if (p.adv && txIn(nm(A), p.adv)) did.push('Advocate');
+    var D = SS.get('daftrRcParty') || {}; D[t.tk + w + i] = 1; SS.set('daftrRcParty', D); try { nm(P + 'Name').scrollIntoView({ block: 'center' }); } catch (e) {} return did; }
+  function rcDispose(t) { var f = t.f || {}, did = [], you = [];
+    var c = byLabel(/case\s*(no|number|id)/i, 'input'); if (c && f.case && !c.el.value) { txIn(c.el, f.case); did.push('Case No'); }
+    var d = byLabel(/pronounc|dispos|decision|date of order|order date|judg/i, 'input'); if (d && f.date && txIn(d.el, f.date)) did.push('Date ' + f.date);
+    var rm = byLabel(/remark|description|order/i, 'area'); if (rm && t.text) { var v = t.text.slice(0, rm.el.maxLength > 0 ? rm.el.maxLength : 2000); if (rm.el.value !== v) { putIn(rm.el, v); did.push('Remarks'); } }
+    caseRow(f.case); if (document.querySelector('input[type=file]')) you.push('tap Put the order in the upload box, or upload the signed scan'); you.push('choose the nature of disposal yourself'); return { did: did, you: you }; }
+  /* a PDF made on the phone: photo pages, or the order text */
+  function pdfOf(P) { var parts = [], offs = [], len = 0, add = function (x) { var b = typeof x === 'string' ? new TextEncoder().encode(x) : x; parts.push(b); len += b.length; },
+      obj = function (n, body) { offs[n] = len; add(n + ' 0 obj\n'); [].concat(body).forEach(add); add('\nendobj\n'); }, kids = P.map(function (_, i) { return (4 + i * 3) + ' 0 R'; }).join(' ');
+    add('%PDF-1.4\n'); obj(1, '<< /Type /Catalog /Pages 2 0 R >>'); obj(2, '<< /Type /Pages /Kids [' + kids + '] /Count ' + P.length + ' >>'); obj(3, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
+    P.forEach(function (p, i) { var n = 4 + i * 3, cs;
+      if (p.bytes) { var k = Math.min(555 / p.w, 802 / p.h), w = Math.round(p.w * k), h = Math.round(p.h * k); cs = 'q ' + w + ' 0 0 ' + h + ' ' + Math.round((595 - w) / 2) + ' ' + Math.round((842 - h) / 2) + ' cm /Im0 Do Q';
+        obj(n, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /Im0 ' + (n + 1) + ' 0 R >> >> /Contents ' + (n + 2) + ' 0 R >>');
+        obj(n + 1, ['<< /Type /XObject /Subtype /Image /Width ' + p.w + ' /Height ' + p.h + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + p.bytes.length + ' >>\nstream\n', p.bytes, '\nendstream']); }
+      else { cs = 'BT /F1 11 Tf 14 TL 56 790 Td ' + p.lines.map(function (l) { return '(' + l.replace(/[^\x20-\x7e]/g, '?').replace(/([\\()])/g, '\\$1') + ") '"; }).join(' ') + ' ET';
+        obj(n, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ' + (n + 2) + ' 0 R >>'); obj(n + 1, '<< >>'); }
+      obj(n + 2, '<< /Length ' + cs.length + ' >>\nstream\n' + cs + '\nendstream'); });
+    var N = 4 + P.length * 3, xr = len, x = 'xref\n0 ' + N + '\n0000000000 65535 f \n'; for (var i = 1; i < N; i++) x += String(offs[i]).padStart(10, '0') + ' 00000 n \n';
+    add(x + 'trailer\n<< /Size ' + N + ' /Root 1 0 R >>\nstartxref\n' + xr + '\n%%EOF'); var out = new Uint8Array(len), o = 0; parts.forEach(function (b) { out.set(b, o); o += b.length; }); return out; }
+  function wrap(t, n) { var L = []; String(t || '').replace(/[–—]/g, '-').split('\n').forEach(function (p) { var w = p.split(/\s+/), l = ''; w.forEach(function (x) { if ((l + ' ' + x).trim().length > n) { L.push(l); l = x; } else l = (l + ' ' + x).trim(); }); L.push(l); }); return L; }
+  function jpgPage(src) { return new Promise(function (res, rej) { var im = new Image(); im.onload = function () { var k = Math.min(1, 1600 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+    var s = atob(c.toDataURL('image/jpeg', 0.75).split(',')[1]), b = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); res({ bytes: b, w: c.width, h: c.height }); }; im.onerror = function () { rej(new Error('The photo could not be read.')); }; im.src = src; }); }
+  function putFile(inp, u8, name) { var dt = new DataTransfer(); dt.items.add(new File([u8], name, { type: 'application/pdf' })); inp.files = dt.files; inp.dispatchEvent(new Event('change', { bubbles: true })); mark(inp, GREEN); try { inp.scrollIntoView({ block: 'center' }); } catch (e) {} }
+  async function rcPaper(t) { var inp = nm('FileUpload1') || [].find.call(document.querySelectorAll('input[type=file]'), vis) || document.querySelector('input[type=file]'); if (!inp) throw new Error('No upload box on this page.');
+    var r = await T.srv('rcfile', { tk: t.tk }), P;
+    if (r.img) P = [await jpgPage(r.img)];
+    else { var L = ['IN THE COURT OF TEHSILDAR ' + String(r.teh || '').toUpperCase() + ' (ASSISTANT COLLECTOR 1ST CLASS)', 'Case: ' + (r.case || ''), 'Order dated: ' + (r.date || ''), ''].concat(wrap(r.text, 92)).concat(['', 'Sd/- Tehsildar ' + (r.teh || '') + ' (signed in Daftr)']); P = []; for (var i = 0; i < L.length; i += 54) P.push({ lines: L.slice(i, i + 54) }); }
+    putFile(inp, pdfOf(P), r.name || 'paper.pdf'); return r.img ? 'served notice photo' : 'order copy'; }
   async function rcTake(t, force) { try { var r = await T.srv('rctake', { tk: t.tk, force: force ? 1 : 0 }); return r; } catch (e) { return { ok: 0, why: e.message }; } }
   var saved = 0;
   var G0 = function () { var g = SS.get('daftrRcGo'); return g && Date.now() - g.t < 600000; };
@@ -914,6 +966,7 @@ function daftrPanel(T) {
     if (/saved successfully|updated successfully|successfully (saved|updated|submitted|sent)|record (has been )?(saved|updated)|sms sent/i.test(txt(document.body)) && G0()) { SS.set('daftrRcGo', null); saved = 1; }
     var t = here(mine) ? mine : L.find(function (x) { return x.f && x.f.case && body.indexOf(norm(x.f.case)) >= 0; }) || null, G = SS.get('daftrRcGo');
     if (!t && G && Date.now() - G.t < 600000) t = L.find(function (x) { return x.tk === G.tk; }) || null;
+    if (!t && mine && !mine.page && KIND !== 'login') t = mine;   // 28.1.1 Dispose: its RCCMS pages are not mapped yet
     if (!t && mine && mine.page) { bar('Your RCCMS task: ' + mine.title, 'Daftr opens its page; you were on another page', [chip(mine.late ? mine.late + ' days late' : 'due ' + mine.due, mine.late ? 'r' : 'a')]);
       sheet('<div class="sec"><button class="s" id="gp">Open the page for this task</button>' + (L.length ? '<div class="hi">' + L.length + ' other task' + (L.length > 1 ? 's' : '') + ' belong to this page.</div>' : '') + '<button id="hd">Hide</button></div>');
       on('#gp', function () { location.href = mine.page; }); on('#hd', function () { tog(false); }); if (!L.length) return; }
@@ -922,16 +975,21 @@ function daftrPanel(T) {
     var draw = function (t) {
       var who = t.on && t.on_id !== (r.me || '') && !(mine && mine.tk === t.tk) ? t.on : '';
       bar('RCCMS: ' + t.title, saved ? 'Saved on RCCMS. The next read ticks it' + (t.self ? ', or tap Done.' : '.') : who ? who + ' is on it' : 'Daftr fills this page. You check and press Save.', [chip(t.late ? t.late + (t.late === 1 ? ' day late' : ' days late') : 'due ' + t.due, t.late ? 'r' : 'a')]);
-      var f = t.f || {}, rows = [['Case', f.case], ['Date', f.date], ['Old date', f.old], ['New / next date', f.next], ['Stage', f.stage], ['Reason', f.why], ['Notice status', f.status], ['Party', f.who], ['Cases', (f.cases || []).join(', ')]].filter(function (x) { return x[1]; });
+      var f = t.f || {}, rows = [['Case', f.case], ['Date', f.date], ['Old date', f.old], ['New / next date', f.next], ['Stage', f.stage], ['Reason', f.why], ['Notice status', f.status], ['Party', f.who], ['Cases', (f.cases || []).join(', ')]].filter(function (x) { return x[1]; }), g = f.reg;
+      if (g) rows = rows.concat([['Service', g.svc], ['Act', g.act], ['Section', g.sec], ['Filed', dmy8(g.filed)], ['Village', g.village], ['Khasra', g.khasra]].filter(function (x) { return x[1]; }));
+      var PD = SS.get('daftrRcParty') || {}, pbtn = g ? ['pet', 'res'].map(function (w) { return (g[w] || []).map(function (p, i) { return '<button data-pt="' + w + ':' + i + '"' + (PD[t.tk + w + i] ? ' class="dn"' : '') + '>' + (PD[t.tk + w + i] ? '\u2713 ' : '') + 'Fill ' + (w === 'pet' ? 'petitioner ' : 'respondent ') + (i + 1) + ': ' + esc(p.name) + '</button>'; }).join(''); }).join('') : '';
       sheet('<div class="sec"><table>' + rows.map(function (x) { return '<tr><td>' + esc(x[0]) + '</td><td><b>' + esc(x[1]) + '</b></td></tr>'; }).join('') + '</table>' + (t.text ? '<div class="dr on"><div>' + esc(t.text) + '</div></div>' : '') +
         (who ? '<div class="n a">' + esc(who) + ' took this task. Take it only if they asked you.</div><button id="tk">Take it over</button>' : '<button class="s" id="fl">Fill this page</button>') +
+        (!who && pbtn ? '<h4>Parties: fill one, press Add on RCCMS, then the next</h4>' + pbtn : '') + (!who && (f.photo || f.order) && document.querySelector('input[type=file]') ? '<button id="pf">Put the ' + (f.photo ? 'served photo' : 'order copy') + ' in the upload box (as PDF)</button>' : '') +
         (t.self ? '<button id="dn">Done on RCCMS</button>' : '<div class="hi">The next RCCMS read ticks it.</div>') +
         (L.length > 1 ? '<h4>Other tasks on this page</h4>' + L.filter(function (x) { return x.tk !== t.tk; }).map(function (x) { return '<button data-tk="' + esc(x.tk) + '">' + esc(x.title) + (x.on ? ' · ' + esc(x.on) : '') + '</button>'; }).join('') : '') +
         '<button id="hd">Hide</button><ol class="hi">' + (t.steps || []).map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ol></div>');
       var go = async function () { if (!(mine && mine.tk === t.tk)) { var c = await rcTake(t, 0); if (c && c.ok === 0 && c.on) { t.on = c.on; return draw(t); } mine = t; }
-        var x = rcFill(t); if (x.wait) { SS.set('daftrRcGo', { tk: t.tk, t: Date.now() }); return note('g', 'Wait: RCCMS is loading the page. Daftr goes on by itself.'); }
+        var x = rcFill(t); if (x.wait) { SS.set('daftrRcGo', { tk: t.tk, t: Date.now() }); if ((go.n = (go.n || 0) + 1) < 25) setTimeout(function () { if (G0()) go(); }, 3500); return note('g', 'Wait: RCCMS is loading the page. Daftr goes on by itself.'); } go.n = 0;
         note(x.did.length ? 'g' : 'a', (x.did.length ? 'Filled: ' + x.did.join(', ') + '. ' : 'Nothing to fill yet. ') + (x.you.length ? 'Yours: ' + x.you.join('; ') + '. ' : '') + 'Check, then press Save.'); };
-      on('#fl', go); on('#tk', async function () { await rcTake(t, 1); mine = t; t.on = ''; draw(t); go(); });
+      on('#fl', go);
+      on('[data-pt]', function (b) { var q = b.getAttribute('data-pt').split(':'), d = rcParty(t, q[0], Number(q[1])); note(d.length ? 'g' : 'a', d.length ? 'Filled: ' + d.join(', ') + '. Check, then press Add on RCCMS.' : 'Open the ' + (q[0] === 'pet' ? 'Petitioner' : 'Respondent') + ' tab on RCCMS first.'); if (d.length && !b.className) { b.className = 'dn'; b.textContent = '\u2713 ' + b.textContent; } });
+      on('#pf', async function () { try { var w = await rcPaper(t); note('g', 'The ' + w + ' is in the upload box as a PDF. Check it, then press Upload or Save on RCCMS.'); } catch (e) { note('a', e.message); } }); on('#tk', async function () { await rcTake(t, 1); mine = t; t.on = ''; draw(t); go(); });
       on('#dn', async function () { try { await T.srv('rcdone', { tk: t.tk }); note('g', 'Ticked as done. Thank you.'); SS.set('daftrRcGo', null); } catch (e) { note('a', e.message); } });
       on('[data-tk]', function (b) { var y = L.find(function (x) { return x.tk === b.getAttribute('data-tk'); }); if (y) draw(y); }); on('#hd', function () { tog(false); });
       if (G && G.tk === t.tk && Date.now() - G.t < 600000) go(); else if (here(mine) && mine.tk === t.tk) { tog(true); }
