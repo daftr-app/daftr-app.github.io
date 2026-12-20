@@ -486,7 +486,7 @@ function daftrPanel(T) {
   /* the figures each stage and the application give (his idea 1, 19 Dec 3:10 PM), compared side by side */
   var FIGS = [['say', 'Says'], ['name', 'Name', /^(full )?name of (the )?applicant|^applicant'?s? name$|^name$/i, /father|parent|spouse|mother|husband|person upon|guardian|salutation/i],
     ['father', 'Parentage', /parentage|father|husband|spouse/i, /mother|date|address|person upon|occupation|salutation/i], ['dob', 'Date of birth', /date of birth/i, /person upon/i],
-    ['inc', 'Income', /annual income|total income|family income/i, /words|purpose|source|certificate applied/i], ['cat', 'Category', /caste|category|tribe|community/i, /purpose|certificate applied|sub/i],
+    ['inc', 'Income', /annual income|total income|family income/i, /words|purpose|source|certificate applied/i], ['cl', 'Clause', /application category|^clause|domicile\s*(category|criteri|basis|type)/i, /caste|tribe|community|social|income/i], ['cat', 'Category', /caste|category|tribe|community/i, /purpose|certificate applied|sub|application category/i],
     ['res', 'Residing (years)', /residing since|residence since|years of residence|period of residence|residing for|staying since/i], ['land', 'Land', /land holding|area of land|total land|land \(|kanal/i, /purpose|address/i]];
   function landOf(s) { var m = String(s || '').match(/(\d+(?:\.\d+)?)\s*kanals?\b(?:\s*(?:and|&|,)?\s*(\d+(?:\.\d+)?)\s*marlas?\b)?/i); if (m) return m[1] + ' kanal' + (m[2] ? ' ' + m[2] + ' marla' : ''); m = String(s || '').match(/(\d+(?:\.\d+)?)\s*marlas?\b/i); return m ? m[1] + ' marla' : ''; }
   function sayOf(s) { s = String(s || ''); if (/not\s+recommend|recommend\w*\s+(?:for\s+)?reject|reject\w*\s+(?:is\s+)?recommend|be\s+rejected|not\s+(?:found\s+)?(?:eligible|entitled)|cannot\s+be\s+issued|may\s+not\s+be\s+issued|not\s+genuine/i.test(s)) return 'Not recommended';
@@ -512,8 +512,33 @@ function daftrPanel(T) {
   var BOX = { ph: [/^Patwari Report$/i, /Patwari.*Report/i], gq: [/Girdawar.*Report/i, /^Remarks?$/i], nt: [/Naib Tehsildar Report/i, /^Remarks?$/i], da: [/^Remarks?$/i], teh: [/^Remarks?$/i] };
   function remarkBox(part) { var L = BOX[part] || [/^Remarks?$/i, /Report$/i]; for (var i = 0; i < L.length; i++) { var m = byLabel(L[i], 'area'); if (m && vis(m.el)) return m.el; }
     var ta = document.querySelector('textarea[data-type=remarks]'); if (ta && vis(ta)) return ta; return [].slice.call(document.querySelectorAll('textarea')).filter(vis).sort(function (a, b) { return (b.offsetWidth * b.offsetHeight) - (a.offsetWidth * a.offsetHeight); })[0] || null; }
+  /* 29.3 (his fault 21 Dec 2026, 2:46 AM): what the remark may say comes from this file's own JanSugam history. Patwari and NT
+   * reports are sought only under some domicile clauses: a draft names only the officials whose stage is done on this file. */
+  function histAsc(D) { var H = ((D && D.hist) || []).slice(); if (H.length > 1 && /submission|citizen|applicant/i.test(H[H.length - 1].t + ' ' + H[H.length - 1].u) && !/submission|citizen|applicant/i.test(H[0].t + ' ' + H[0].u)) H.reverse(); return H; }
+  function route(D) { D = D || (F && F._rd); if (!D || !D.hist || !D.hist.length) return null; var R = { ph: 0, gq: 0, nt: 0, da: 0 };
+    D.hist.forEach(function (h) { if (!h.p) return; var t = String(h.t || '').toLowerCase(); if (/patwari/.test(t)) R.ph = 1; else if (/girdawar|kanungo|qanungo/.test(t)) R.gq = 1; else if (/naib/.test(t)) R.nt = 1; else if (/dealing/.test(t)) R.da = 1; });
+    return R; }
+  function repOf(part) { var R = route(); if (!R) return '[reports seen]'; var L = [];
+    if (R.ph) L.push('Patwari'); if (R.gq) L.push('Girdawar'); if (R.nt) L.push('Naib Tehsildar'); if (R.da && part !== 'da') L.push('Dealing Assistant');
+    if (!L.length) return 'Application and documents seen';
+    return (L.length === 1 ? 'Report of the ' + L[0] : 'Reports of the ' + L.slice(0, -1).join(', ') + ' and ' + L[L.length - 1]) + ' seen'; }
+  var clauseOf = function () { var a = F && F._rd && F._rd.app; return a && a.cl ? String(a.cl).trim() : ''; };
+  var ROUTEW = function (t) { t = String(t || ''); return /issuing|bulk|approv|sign/i.test(t) ? 'Issue' : /dealing/i.test(t) ? 'BCG' : /patwari/i.test(t) ? 'Patwari' : /girdawar|kanungo|qanungo/i.test(t) ? 'Girdawar' : /naib/i.test(t) ? 'NT' : /^\s*tehsildar\s*$/i.test(t) ? 'Tehsildar' : t.split(/\s+-\s+/)[0].slice(0, 16); };
+  function routePart() { var D = F._rd; if (!D || !(D.hist || []).length) return ''; var L = [];
+    histAsc(D).forEach(function (h) { if (/submission|citizen|applicant/i.test(h.t + ' ' + h.u)) return; var w = ROUTEW(h.t), now = h.r && !h.p, x = L[L.length - 1];
+      if (x && x.w === w) { x.now = x.now || now; return; } L.push({ w: w, now: now }); });
+    if (!L.length) return ''; var c = clauseOf();
+    return '<div class="sec"><h4>Route on JanSugam</h4><div class="hi">' + L.map(function (x) { return x.now ? '<b>' + esc(x.w) + ' (now)</b>' : esc(x.w); }).join(' › ') + '</div>' +
+      (c ? '<div class="hi">Application category: <b>' + esc(c) + '</b></div>' : '') + '<div class="hi">Only reports on this route go in the remark.</div></div>'; }
+  /** the officials a remark names as reporting, who have no done stage on this file */
+  var REPW = [['ph', 'Patwari', /patwari/i], ['gq', 'Girdawar', /girdawar|kanungo|qanungo/i], ['nt', 'Naib Tehsildar', /naib\s+tehsildar|\bnt\b/i]];
+  function missRep(t) { var R = route(); if (!R || !t) return []; var seg = [];
+    String(t).replace(/reports?\s+of\s+(?:the\s+)?([^.;:]+)/ig, function (m, g) { seg.push(g); return m; });
+    String(t).replace(/reported\s+by\s+(?:the\s+)?([^.;:]+)/ig, function (m, g) { seg.push(g); return m; });
+    String(t).replace(/((?:patwari|girdawar|kanungo|qanungo|naib\s+tehsildar)(?:'s)?)\s+(?:and\s+[a-z ]{0,30})?reports?/ig, function (m, g) { seg.push(g); return m; });
+    var x = seg.join(' | '); return REPW.filter(function (w) { return w[2].test(x) && !R[w[0]]; }).map(function (w) { return w[1]; }); }
   function fillDraft(text, F) {
-    var o = { service: (F.strip && F.strip.svc_name || 'certificate').replace(/^\s*(apply|application)\s+for\s+/i, ''), village: (F.strip && F.strip.village) || (F.cert && F.cert.village) || '[village]', tehsil: String(F.tehsil || '').replace(/^Tehsil\s+/i, '') || '[tehsil]', income: F._inc ? Number(F._inc).toLocaleString('en-IN') : '[amount]', khasra: (F.strip && F.strip.khasra) || '[khasra]' };
+    var o = { service: (F.strip && F.strip.svc_name || 'certificate').replace(/^\s*(apply|application)\s+for\s+/i, ''), village: (F.strip && F.strip.village) || (F.cert && F.cert.village) || '[village]', tehsil: String(F.tehsil || '').replace(/^Tehsil\s+/i, '') || '[tehsil]', income: F._inc ? Number(F._inc).toLocaleString('en-IN') : '[amount]', khasra: (F.strip && F.strip.khasra) || '[khasra]', reports: repOf(F.me && F.me.part), clause: clauseOf() || '[clause]' };
     return String(text).replace(/\{(\w+)\}/g, function (m, k) { return o[k] != null ? o[k] : m; }); }
   function putIn(el, text) { if (!el) return false; setVal(el, text); mark(el, GREEN); try { el.scrollIntoView({ block: 'center' }); el.focus(); var i = text.indexOf('['), j = text.indexOf(']', i); if (i >= 0 && j > i) el.setSelectionRange(i, j + 1); } catch (e) {} return true; }
 
@@ -538,7 +563,7 @@ function daftrPanel(T) {
     try { F = await T.srv('file', { portal: 'js', app_no: APP, task: task, log: 1 }); } catch (e) { bar(APP, e.message); return; }
     drawBar(); render();
     /* the remarks of every stage, then the checks (copy, income, name) on the server too */
-    try { var D = await readFile(APP); F._rd = D; render(); if (D.rmk.length || D.app.name || (D.dg && D.dg.rows)) { var r = await T.srv('rmk', chkBody(APP, D, certNow()));
+    try { var D = await readFile(APP); F._rd = D; render(); try { boxCheck(remarkBox(F.me.part)); } catch (e0) {} if (D.rmk.length || D.app.name || (D.dg && D.dg.rows)) { var r = await T.srv('rmk', chkBody(APP, D, certNow()));
       F.flags = r.flags || F.flags; F._incs = r.inc || {}; F._inc = (r.inc && (r.inc.N || r.inc.B)) || null; drawBar(); render(); } } catch (e) { F._rderr = e.message; render(); }
     watchBox();
   }
@@ -551,7 +576,9 @@ function daftrPanel(T) {
   function copyOf(t) { var P = prevRemarks(); for (var i = P.length - 1; i >= 0; i--) if (sim(t, P[i].text) >= 0.6) return P[i].stage; return ''; }
   var watched = null;
   function watchBox() { var el = remarkBox(F.me.part); if (!el || el === watched) return; watched = el; var tm = 0;
-    el.addEventListener('input', function () { clearTimeout(tm); tm = setTimeout(function () { var c = copyOf(el.value); if (c !== LOCAL.copy) { LOCAL.copy = c; mark(el, c ? AMBER : GREEN); drawBar(); render(); } }, 700); }); }
+    el.addEventListener('input', function () { clearTimeout(tm); tm = setTimeout(function () { boxCheck(el); }, 700); }); }
+  function boxCheck(el) { if (!el) return; var c = copyOf(el.value), m = missRep(el.value).join(', ');
+    if (c !== LOCAL.copy || m !== (LOCAL.miss || '')) { LOCAL.copy = c; LOCAL.miss = m; mark(el, c || m ? AMBER : GREEN); drawBar(); render(); } }
   /* Submit: what is in the box goes to Daftr on the next page (the portal leaves this page at once) */
   document.addEventListener('click', function (e) { var b = e.target && e.target.closest && e.target.closest('#SubmitButton,input[type=submit],button[type=submit]'); if (!b || (KIND !== 'form' && KIND !== 'bform') || PORTAL !== 'js' || !F) return;
     var el = remarkBox(F.me.part), t = el ? String(el.value || '').trim() : '', s = histSrc(), c = certNow(), D = F._rd, ac = checkedLab('action'), tk = checkedLab('task'), k = ac ? kindOf(F.me.part, ac, tk) : '';
@@ -566,10 +593,12 @@ function daftrPanel(T) {
     if (!part) { sheet('<div class="n b">Your post has no part on this form in Daftr.</div>'); return; }
     /* flags */
     var fl = (F.flags || []).map(function (f) { return '<li><b>' + esc((F.flagw && F.flagw[f.kind]) || f.kind) + ':</b> ' + esc(f.text) + '</li>'; });
+    if (LOCAL.miss) fl.unshift('<li><b>Report not on this file:</b> the remark names the report of the ' + esc(LOCAL.miss.replace(/, ([^,]*)$/, ' and $1')) + ', but this file has no such stage on JanSugam. Change the remark before you Submit.</li>');
     if (LOCAL.copy) fl.unshift('<li><b>Remark copied:</b> this remark is the same as the ' + esc(short(LOCAL.copy)) + '\'s. Write what you checked yourself. If you Submit it as it is, Daftr flags it to the BCG and the Tehsildar.</li>');
     if (fl.length) H.push('<div class="sec"><h4>Flags</h4><ul>' + fl.join('') + '</ul><div class="hi">Flags go to the Patwari, NT, BCG and the Tehsildar.</div></div>');
     if (s && s.mine === false && s.holder && part !== 'teh') H.push('<div class="n b">Daftr\'s last reading shows this file with ' + esc(s.holder) + '.</div>');
     H.push(delayPart());
+    H.push(routePart());
     if (part === 'ph') H.push(phPart());
     if (part !== 'ph') H.push(figPart());
     H.push(seenPart());
@@ -692,7 +721,7 @@ function daftrPanel(T) {
       if (U.length === 1) { tick(U[0]); did.push(lab(U[0]).replace(/\s*\(.*$/, '')); } else if (U.length > 1) { you.push('who it goes to (' + U.length + ' names)'); U.forEach(function (u) { mark(u.closest('label,div,td') || u, AMBER); }); } }
     var d = text ? null : (F.drafts || []).find(function (x) { return x.kind === o.kind; }), el = remarkBox(F.me.part);
     if (text && el) { putIn(el, text); did.push('the remark from your reasons'); }
-    else if (d && el) { putIn(el, fillDraft(d.text, F)); did.push('the remark: ' + d.title + (d.ok ? '' : ' (draft not approved yet)')); if (/\[/.test(fillDraft(d.text, F))) you.push('the blanks in [ ] in the remark'); }
+    else if (d && el) { putIn(el, fillDraft(d.text, F)); boxCheck(el); did.push('the remark: ' + d.title + (d.ok ? '' : ' (draft not approved yet)')); if (/\[/.test(fillDraft(d.text, F))) you.push('the blanks in [ ] in the remark'); }
     else if (el) you.push('the remark (no approved draft for this choice)');
     LOCAL.dec = { kind: o.kind, i: OPTS.indexOf(o), rs: rs || null };
     if (F.me.part === 'teh' && KIND === 'form') { try { var ok = /issue/.test(o.kind) ? ((F.flags || []).length ? 'X' : 'Y') : 'N'; var r = await T.srv('scr', { app_no: APP, ok: ok, note: ok === 'X' ? 'Issue anyway' : o.label }); F.scr = { ok: r.ok, at: new Date().toISOString().slice(0, 16).replace('T', ' ') }; } catch (e) {} }
@@ -711,13 +740,15 @@ function daftrPanel(T) {
   }
   /* drafts (boards 19, 26): approved by the Tehsildar, typed into the portal's own box */
   var DR = 0;
-  function drPart() { var L = F.drafts || []; if (!L.length) return '<div class="sec"><h4>Daftr drafts</h4><div class="n b">No approved draft for your post yet. Write your own in the box' + (F.me.teh ? '. Approve drafts in Daftr: Me, Daftr on the portals, Remark drafts.' : '.') + '</div></div>';
+  function drafts() { var L = F.drafts || []; if (F.me.part === 'ph') return L; var O = options(); if (!O.length) return L; var K = {}; O.forEach(function (o) { K[o.kind] = 1; });
+    return L.filter(function (d) { return !d.kind || K[d.kind]; }); }
+  function drPart() { var L = drafts(); if (!L.length) return '<div class="sec"><h4>Daftr drafts</h4><div class="n b">No approved draft for your post yet. Write your own in the box' + (F.me.teh ? '. Approve drafts in Daftr: Me, Daftr on the portals, Remark drafts.' : '.') + '</div></div>';
     if (DR >= L.length) DR = 0;
     return '<div class="sec"><h4>Daftr drafts for the ' + esc(F.me.post || 'post') + '</h4>' + L.map(function (d, i) { return '<div class="dr' + (i === DR ? ' on' : '') + '" data-dr="' + i + '"><b>' + esc(d.title) + (d.ok ? '' : ' (not approved yet)') + '</b>' + (i === DR ? '<div>' + esc(fillDraft(d.text, F)) + '</div>' : '') + '</div>'; }).join('') +
       '<button class="s" id="dp">Put in ' + (F.me.part === 'ph' ? 'the report box' : 'Remarks box') + '</button><button id="dw">Write my own</button>' +
       '<div class="hi">Blanks in [ ] are yours to fill. No second remark in Daftr: Daftr reads it back after Submit.</div></div>'; }
   function wireDr() { on('[data-dr]', function (el) { DR = Number(el.getAttribute('data-dr')); render(); });
-    on('#dp', function () { var d = (F.drafts || [])[DR]; if (!d) return; var el = remarkBox(F.me.part); if (!el) return note('a', 'No remark box found on this page.'); var had = String(el.value || '').trim(); putIn(el, fillDraft(d.text, F)); if (had) note('b', 'What was typed there before was replaced.'); tog(false); });
+    on('#dp', function () { var d = drafts()[DR]; if (!d) return; var el = remarkBox(F.me.part); if (!el) return note('a', 'No remark box found on this page.'); var had = String(el.value || '').trim(); putIn(el, fillDraft(d.text, F)); boxCheck(el); if (had) note('b', 'What was typed there before was replaced.'); tog(false); });
     on('#dw', function () { var el = remarkBox(F.me.part); if (el) { try { el.scrollIntoView({ block: 'center' }); el.focus(); } catch (e) {} } tog(false); }); }
 
   /* after Submit (board 21): where the file went, and the next file. The Tehsildar's Issue goes to signing first: after he signs,
