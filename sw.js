@@ -2,13 +2,14 @@
  * Opens at once from the phone's copy and refreshes it quietly; the version check in the app applies updates
  * (it reloads with ?u=, which always goes to the network). Files that carry ?v= are kept per version.
  * Never touches the server's data: only this site's own pages, scripts, styles, fonts and pictures. */
-const V = '28.2.0';
+const V = '29.0.0';
 const CACHE = 'daftr-' + V, FILES = 'daftr-files', OCR = 'daftr-ocr-1';   // the reader for photos (7 MB) is kept across versions
 const SHELL = ['./app.html', './index.html', './legacy.html?v=' + V, './os/app.js?v=' + V, './os/app.css?v=' + V,
   ...['dash', 'tehsilos', 'register14', 's19', 'p19', 'x19', 'ui26', 'fix30', 'legacy30'].map(n => './' + n + '.js?v=' + V),
   './lib/jspdf.umd.min.js', './lib/jspdf.plugin.autotable.min.js', './lib/jszip.min.js', './lib/pdf.min.js', './lib/pdf.worker.min.js',   // 19.3.0: certificate papers are made without signal; 20.2.0: and shown
   './manifest.json', './img/daftr-180.png', './img/daftr-192.png', './img/daftr.svg',
-  './fonts/inter-400.woff2', './fonts/inter-500.woff2', './fonts/inter-600.woff2', './fonts/inter-700.woff2', './fonts/serif-600.woff2', './fonts/serif-700.woff2'];
+  './fonts/inter-400.woff2', './fonts/inter-500.woff2', './fonts/inter-600.woff2', './fonts/inter-700.woff2', './fonts/serif-600.woff2', './fonts/serif-700.woff2',
+  './fonts/d3-serif.woff2', './fonts/d3-sans.woff2', './fonts/d3-mono-400.woff2', './fonts/d3-mono-700.woff2'];   // 29.0 Daftr 3
 // one key per page and version: app.html?u=123 and app.html are the same page; legacy.html?embed=1&v=X is kept per X
 const keyOf = u => { u = new URL(u, location.href); const v = u.searchParams.get('v'); let p = u.pathname; if (p.endsWith('/')) p += 'index.html'; return p + (v ? '?v=' + v : ''); };
 const isPage = (req, u) => req.mode === 'navigate' || /\.html$/.test(u.pathname) || u.pathname.endsWith('/');
