@@ -1,15 +1,15 @@
 {
  "staff": {
-  "code": 111,
-  "ver": "1.1.1",
-  "file": "daftr-1.1.1.apk",
-  "sha256": "6018f993a77500e94852c26967e6934fac02ae907a4b77ad0bd503f624643f3d",
-  "size": 3460127,
-  "what": "Map this portal: the Tehsildar maps office sites inside the app too."
+  "code": 120,
+  "ver": "1.2.0",
+  "file": "daftr-1.2.0.apk",
+  "sha256": "d7d8ce9b2a6eb190bcc385cad02c5338d8a077eacec7076ac856232f961ab163",
+  "size": 3497095,
+  "what": "Reads the portals by itself at 10:30 AM, 1 PM and 4:45 PM, and says when a portal is logged out."
  },
  "officer": {
-  "code": 111,
-  "ver": "1.1.1",
-  "what": "Map this portal: the Tehsildar maps office sites inside the app too."
+  "code": 120,
+  "ver": "1.2.0",
+  "what": "Reads the portals by itself at 10:30 AM, 1 PM and 4:45 PM, and says when a portal is logged out."
  }
 }
