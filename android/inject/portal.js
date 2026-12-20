@@ -406,7 +406,7 @@ function daftrPanel(T) {
   }
   function pairsOf(doc) { var o = {}; [].forEach.call(doc.querySelectorAll('.trow'), function (r) { var l = r.querySelector('label.lbl'), c = r.querySelector('.cont'); if (!l || !c) return; var k = txt(l).replace(/[:*]/g, '').trim(), v = txt(c); if (k && v && !(k in o)) o[k] = v; });
     [].forEach.call(doc.querySelectorAll('tr'), function (tr) { var c = tr.querySelectorAll('td,th'); if (c.length === 2 || c.length === 4) for (var i = 0; i + 1 < c.length; i += 2) { var k = txt(c[i]).replace(/[:*]/g, '').trim(), v = txt(c[i + 1]); if (k && v && !(k in o)) o[k] = v; } }); return o; }
-  var pick = function (o, re, no) { var K = Object.keys(o); for (var i = 0; i < K.length; i++) if (re.test(K[i]) && !(no && no.test(K[i]))) return o[K[i]]; return ''; };
+  var pick = function (o, re, no) { var K = Object.keys(o); for (var i = 0; i < K.length; i++) if (re.test(K[i]) && !(no && no.test(K[i])) && !/^(mr|mrs|ms|miss|shri|smt|kumari|late)\.?$|^(son|daughter|wife|husband|widow|w\/o|s\/o|d\/o)( of)?( late)?\.?$/i.test(String(o[K[i]]).trim())) return o[K[i]]; return ''; };
   /** a stage page's remark: its "Remarks" or "... Report" box, else any box named remark, report, observation or finding */
   var rmkOf = function (o) { return pick(o, /^(remarks?|.*\breport)$/i, /upload|details|additional/i) || pick(o, /remark|report|observation|finding|comment/i, /upload|details|additional|pdf|image|format|select/i); };
   /* the figures each stage and the application give (his idea 1, 19 Dec 3:10 PM), compared side by side */
@@ -417,7 +417,8 @@ function daftrPanel(T) {
   function landOf(s) { var m = String(s || '').match(/(\d+(?:\.\d+)?)\s*kanals?\b(?:\s*(?:and|&|,)?\s*(\d+(?:\.\d+)?)\s*marlas?\b)?/i); if (m) return m[1] + ' kanal' + (m[2] ? ' ' + m[2] + ' marla' : ''); m = String(s || '').match(/(\d+(?:\.\d+)?)\s*marlas?\b/i); return m ? m[1] + ' marla' : ''; }
   function sayOf(s) { s = String(s || ''); if (/not\s+recommend|recommend\w*\s+(?:for\s+)?reject|reject\w*\s+(?:is\s+)?recommend|be\s+rejected|not\s+(?:found\s+)?(?:eligible|entitled)|cannot\s+be\s+issued|may\s+not\s+be\s+issued|not\s+genuine/i.test(s)) return 'Not recommended';
     if (/sent\s+back|revert|incomplete|returned\s+(?:to|for)/i.test(s)) return 'Sent back'; if (/recommend|may\s+be\s+issued|be\s+issued|eligible|fit\s+case|put\s+up\s+for\s+issu|approved\s+for\s+issu/i.test(s)) return 'Recommended'; return ''; }
-  function figOf(o, t) { var f = {}; Object.keys(o || {}).forEach(function (k) { var v = o[k]; if (!v || v.length > 80) return; FIGS.some(function (g) { if (g[2] && !f[g[0]] && g[2].test(k) && !(g[3] && g[3].test(k))) { f[g[0]] = v; return true; } return false; }); });
+  var SAL27 = /^(mr|mrs|ms|miss|shri|smt|kumari|late)\.?$|^(son|daughter|wife|husband|widow|w\/o|s\/o|d\/o)( of)?( late)?\.?$/i;   // 27.1.7: salutation words are never a figure ('Son of Late')
+  function figOf(o, t) { var f = {}; Object.keys(o || {}).forEach(function (k) { var v = o[k]; if (!v || v.length > 80 || SAL27.test(String(v).trim())) return; FIGS.some(function (g) { if (g[2] && !f[g[0]] && g[2].test(k) && !(g[3] && g[3].test(k))) { f[g[0]] = v; return true; } return false; }); });
     if (t) { var r = rsOf(t); if (r && !f.inc) f.inc = String(r); var l = landOf(t); if (l && !f.land) f.land = l; var y = String(t).match(/(?:since|for\s+(?:the\s+)?(?:last|past)?)\s*(\d{1,2})\s*years/i); if (y && !f.res) f.res = y[1]; var s = sayOf(t); if (s) f.say = s; }
     return f; }
   /** every stage's remark and figures (the "Forward" pages), and the application form: read once per file for 10 minutes */
@@ -692,7 +693,11 @@ function daftrPanel(T) {
     for (var w = 0; w < 40 && !opts().length; w++) await sleep(250);
     var L = opts(), t = L.find(function (x) { return I.task && String(x.value).split('-')[0] === String(I.task); }) || L.find(function (x) { return /issuing/i.test(txt(x)); }) || L.find(function (x) { return /^\s*tehsildar\s*$/i.test(txt(x)); }) || (L.length === 1 ? L[0] : null);
     if (!t) { bar('Inbox: ' + svcShort(I.name), L.length ? 'Choose your task in the list.' : 'JanSugam gave no task for this service now.'); try { tb.scrollIntoView({ block: 'center' }); } catch (e) {} mark(tb, SAFF); return true; }
-    bar('Opening your Inbox: ' + svcShort(I.name), txt(t)); setVal(tb, t.value); return true; }
+    bar('Opening your Inbox: ' + svcShort(I.name), txt(t)); setVal(tb, t.value);
+    /* 27.1.7: then press Get Data, as he would (his ask 20 Dec 11:49 AM) */
+    await sleep(500); var gd = [].find.call(document.querySelectorAll('button,input[type=button],input[type=submit],a'), function (x) { return /get\s*data/i.test(txt(x) || x.value || ''); });
+    if (gd) { bar('Opening your Inbox: ' + svcShort(I.name), txt(t) + ' · Get Data'); gd.click(); } else bar('Inbox: ' + svcShort(I.name), 'Press Get Data.');
+    return true; }
   function goNext(n) { SS.set('daftrNext', { app: n.app, t: Date.now(), svc: n.svc, village: n.village });
     if (n.portal === 'js' && PORTAL === 'js') return inbox(); note('b', 'Next: ' + n.app + ' (' + n.svc + (n.village ? ', ' + n.village : '') + ') on ' + (n.portal === 'rp' ? 'Revenue Plus' : 'JanSugam') + '. Open it there.'); }
   function inbox() { var a = [].filter.call(document.querySelectorAll('a'), function (x) { return /^\s*inbox\s*$/i.test(txt(x)); })[0]; if (a) { a.click(); return; }

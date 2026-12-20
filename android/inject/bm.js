@@ -257,7 +257,7 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
   /* 25.6.0 applicant, father/husband, mobile, village: taken from any label/value pair the page shows (2 or 4 cells a row) */
   function kv(o, k, v) { k = k.toLowerCase().replace(/[:*]/g, '').trim(); if (!v || /^(na|n\/a|-|select)$/i.test(v)) return;
     if (/applied date/.test(k)) o.applied = v; else if (/due date/.test(k)) o.due = v;
-    else if (!o.father && /father|husband|guardian|spouse|parentage/.test(k) && !/mother|salutation/.test(k) && !/^(son|daughter|wife|husband|widow|w\/o|s\/o|d\/o)( of)?$/i.test(v.trim())) o.father = v;   // 27.1.6: not the 'Salutation (Father / Husband)' row
+    else if (!o.father && /father|husband|guardian|spouse|parentage/.test(k) && !/mother|salutation/.test(k) && !/^(son|daughter|wife|husband|widow|w\/o|s\/o|d\/o)( of)?( late)?\.?$/i.test(v.trim())) o.father = v;   // 27.1.6: not the 'Salutation (Father / Husband)' row
     else if (!o.name && (/^(applicant'?s?\s*name|name of (the )?applicant|applicant name|full name|name)$/.test(k) || /^(full )?name of (the )?applicant\b/.test(k) || /^applicant'?s? name\b/.test(k))) o.name = v;
     else if (!o.mobile && /mobile|phone|contact/.test(k) && /\d{10}/.test(v.replace(/\D/g, ''))) o.mobile = v.replace(/\D/g, '').slice(-10);
     else if (!o.village && /^(village|village name|name of village|mohalla|village\s*\/\s*mohalla|village\/town)$/.test(k)) o.village = v;
@@ -523,4 +523,4 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
     }
   }
 };
-window.__daftrRdVer = "2.7.3";
+window.__daftrRdVer = "2.7.4";
