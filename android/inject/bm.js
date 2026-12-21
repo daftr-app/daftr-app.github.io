@@ -482,18 +482,36 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
       if (fwdLog.length) await call({ action: 'rd25KFwd', portal: PORTAL, list: fwdLog }).catch(function (e) { errs.push('Forward log: ' + e.message); });
     }
     /* ----- the SVAMITVA property cards ----- */
+    /* 29.9.3 (his question 21 Dec 2026, 7:11 PM: "Always report 1 problem"): since Change of Land Use was read first (18 Dec), the card page was
+     * asked with the first dashboard's form, and Revenue Plus no longer gave the list after other pages (the forwards learnt the same on 19 Dec):
+     * "none found" on every read. Now from a fresh dashboard, then the page itself; the table is found by its Card No heading; if there is still
+     * no list, Daftr says which page it got. */
     var cards = null, cardN = null;
     if (!OPT.noCards) { say('Reading Revenue Plus', 'SVAMITVA property cards', 96);
-      try { var a = [].filter.call(d0.querySelectorAll('a[href*="__doPostBack"]'), function (x) { return /property card view/i.test(txt(x)); })[0], m = a && String(a.getAttribute('href')).match(/__doPostBack\('([^']+)'/);
-        if (m) { var L0 = formList(d0.getElementById('form1')); L0 = fset(L0, '__EVENTTARGET', m[1]); L0 = fset(L0, '__EVENTARGUMENT', ''); var dc = await page(d0.getElementById('form1').getAttribute('action') ? new URL(d0.getElementById('form1').getAttribute('action'), DEF).href : DEF, L0);
-          if (lost(dc)) errs.push('Property cards: login ended'); else { cards = []; [].forEach.call(dc.querySelectorAll('tr'), function (tr) { var c = tr.cells; if (!c || c.length < 4) return; var no = txt(c[0]); if (!/^\d{12,20}$/.test(no)) return; cards.push({ card_no: no, owner: txt(c[1]), kind: txt(c[3]) }); }); cardN = cards.length; if (!cards.length) { cards = null; errs.push('Property cards: none found on Property Card View'); } } }
-        else errs.push('Property cards: no "Property Card View" in the menu'); } catch (e) { errs.push('Property cards: ' + e.message); } }
+      try { cards = await cardsRead(); cardN = cards.length; } catch (e) { cards = null; errs.push('Property cards: ' + e.message); } }
     say('Sending to Daftr', P.length + ' pending' + (KIND === 'year' ? ', ' + (all.length - P.length) + ' disposed or reverted' : ''), 98);
     var rr; try { rr = await call({ action: 'rd25KRp', kind: KIND, rows: all.map(function (x) { var y = Object.assign({}, x); delete y.btn; return y; }), complete: KIND === 'daily' && !gaps.length, cards: cards }); } catch (e) { return fail(e.message); }
     var cardTxt = cards ? '\nProperty cards: ' + cardN + (rr.cards && rr.cards.err ? ' (not saved: ' + rr.cards.err + ')' : rr.cards ? ', ' + rr.cards.added + ' new' : '') : '';
     var line = P.length + ' pending read' + (check.portal != null ? ', portal shows ' + check.portal : '') + '.' + (notIn.length ? '\nNot in the Statistics list: ' + notIn.join(', ') + '.' : '') + (KIND === 'daily' ? '\nForwarded: ' + fwdOk + (fwdNo ? ', not forwarded: ' + fwdNo + '.\n' + fwdLog.filter(function (x) { return !x.ok; }).slice(0, 4).map(function (x) { return x.ref + ': ' + String(x.note || '').replace(/^Not forwarded: /, ''); }).join('\n') + (fwdNo > 4 ? '\n(more in Daftr)' : '') + '\nForward these by hand today.' : '.') : '') + cardTxt + (errs.length ? '\n' + errs.length + ' problems: listed in Daftr.' : '');
     await finish(ok ? 'OK' : 'MISMATCH', all.length, { check: check, grid: grid, sum: sum, cards: cardN, fwd: KIND === 'daily' ? { ok: fwdOk, no: fwdNo } : null, fin: KIND === 'year' ? 1 : 0, chunk: KIND === 'year' ? 0 : null },
       (ok ? 'Read OK' : 'Mismatch') + (KIND === 'year' ? ': this year read' : ': sent to Daftr at ' + atHm()), line, ok ? 'ok' : 'warn');
+
+    async function cardsRead() {
+      var cardsOf = function (d) { var t = d.getElementById('resTbl') || [].filter.call(d.querySelectorAll('table'), function (x) { return /card\s*no/i.test(txt(x.rows[0] || null)); })[0]; if (!t || !t.rows.length) return null;
+        var hdr = [].map.call(t.rows[0].cells, function (c) { return txt(c).toLowerCase(); }), col = function (re, d0) { for (var i = 0; i < hdr.length; i++) if (re.test(hdr[i])) return i; return d0; };
+        var ic = col(/card\s*no/, 0), io = col(/owner/, 1), ik = col(/property details|details/, 3), out = [];
+        [].slice.call(t.rows, 1).forEach(function (tr) { var c = tr.cells; if (!c || c.length <= Math.max(ic, io)) return; var no = txt(c[ic]).replace(/\s+/g, ''); if (!/^\d{8,20}$/.test(no)) return; out.push({ card_no: no, owner: txt(c[io]), kind: c[ik] ? txt(c[ik]) : '' }); });
+        return out; };
+      var where = function (d) { var at = String((d && d.__url) || '').replace(/^https?:\/\/[^\/]+/, '').split('?')[0], tl = String((d && d.title) || '').replace(/\s+/g, ' ').trim().slice(0, 40); return (at.split('/').pop() || at || 'a blank page') + (tl ? ', "' + tl + '"' : ''); };
+      var fd = await page(DEF); if (lost(fd)) throw new Error('login ended');
+      var F1 = fd.getElementById('form1'), a = [].filter.call(fd.querySelectorAll('a[href*="__doPostBack"]'), function (x) { return /property card view/i.test(txt(x)); })[0], m = a && String(a.getAttribute('href')).match(/__doPostBack\('([^']+)'/), dc = null, L = null;
+      if (m && F1) { var L0 = formList(F1); L0 = fset(L0, '__EVENTTARGET', m[1]); L0 = fset(L0, '__EVENTARGUMENT', ''); L0 = L0.filter(function (x) { return !/ScriptManager/i.test(x[0]); });
+        dc = await page(F1.getAttribute('action') ? new URL(F1.getAttribute('action'), fd.__url || DEF).href : DEF, L0); if (lost(dc)) throw new Error('login ended'); L = cardsOf(dc); if (L && L.length) return L; }
+      var d2 = null; try { d2 = await page(DEF.replace(/Default\.aspx$/i, 'PropertyCardView.aspx')); } catch (e) {}
+      var L2 = d2 && !lost(d2) ? cardsOf(d2) : null; if (L2 && L2.length) return L2;
+      if (!m) throw new Error('no "Property Card View" in the menu');
+      if (L || L2) throw new Error('the list on Property Card View was empty');
+      throw new Error('none found (the page Daftr got: ' + where(dc || d2) + ')'); }
 
     /* one application: Process, tick and pick NT, Girdawar, Patwari, remark, Submit. Its number is checked first. */
     async function rpForward(r, ph) {
@@ -534,4 +552,4 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
     }
   }
 };
-window.__daftrRdVer = "2.7.15";
+window.__daftrRdVer = "2.7.16";

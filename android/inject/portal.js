@@ -754,7 +754,13 @@ function daftrPanel(T) {
   function incFor(F) { var p = F && F.me && F.me.part; return p === 'teh' || p === 'da' ? incNow(F) : F && F._inc ? Number(F._inc) : null; }
   /** a remark Daftr wrote before the figure was known: its "Rs [amount]" gets the figure (the Tehsildar's and the BCG's only) */
   function incLate() { try { var p = F && F.me && F.me.part; if (p !== 'teh' && p !== 'da') return; var el = remarkBox(p); if (!el || !/Rs \[amount\]/.test(el.value || '')) return;
-    var v = incNow(F); if (!v) return; setVal(el, String(el.value).replace(/Rs \[amount\]/g, 'Rs ' + Number(v).toLocaleString('en-IN'))); boxCheck(el); } catch (e) {} }
+    var v = incNow(F); if (!v) return; var was = el.value; setVal(el, String(el.value).replace(/Rs \[amount\]/g, 'Rs ' + Number(v).toLocaleString('en-IN'))); var L = LOCAL.fill; if (L && L.el === el && L.put === was) L.put = el.value; boxCheck(el); } catch (e) {} }
+  /* 29.9.3 (his screenshots 21 Dec 2026, 6:59 and 7:01 PM: a clause 7 file and a clause 1(b) file got a remark saying clause 2(b)): a remark Daftr
+   * wrote from a draft before this file's clause, route, SHO report or figures were read is written again once they are, if nobody has typed in it since */
+  function keepFill(el, d) { LOCAL.fill = el && d ? { app: APP, d: d, el: el, put: el.value } : null; }
+  function lateFill() { try { var L = LOCAL.fill; if (!L || L.app !== APP || !L.el || !L.el.isConnected || L.el.value !== L.put) return;
+    var t = fillDraft(L.d, F); if (t === L.put) return; setVal(L.el, t); L.put = L.el.value; boxCheck(L.el); } catch (e) {} }
+  function late() { lateFill(); incLate(); }
   /** 29.9.0 "No. 4878/6-1/PSD dated 25/11/2026 (no adverse information)": the SHO's report as the BCG's remark cites it; blanks for the BCG to fill */
   function shoTxt(bare) { var o = F && F._sho; if (!o || !o.no) return 'No. [No.] dated [date]'; return 'No. ' + o.no + ' dated ' + (o.dt || '[date]') + (!bare && o.adv === 'none' ? ' (no adverse information)' : ''); }
   var relOf = function (s) { s = String(s || ''); return /daughter|d\/o/i.test(s) ? 'D/o' : /wife|w\/o/i.test(s) ? 'W/o' : /son|s\/o/i.test(s) ? 'S/o' : '[S/o, D/o or W/o]'; };
@@ -782,7 +788,7 @@ function daftrPanel(T) {
     var c = s.lim ? (s.late ? 'your step limit ' + pl(s.lim, 'day') + ', crossed by ' + pl(s.held - s.lim, 'day') : 'your step limit ' + pl(s.lim, 'day')) : '';
     return [a, b, c].filter(Boolean).join(' · '); }
   function chipsOf(F) { var C = (F.flags || []).map(function (f) { return chip((F.flagw && F.flagw[f.kind]) || f.kind, f.kind === 'copy' || f.kind === 'docs' ? 'a' : ''); });
-    if (LOCAL.copy) C.unshift(chip('Remark copied', 'a')); if (F.strip && F.strip.past) C.unshift(chip('Past PSGA due date')); else if (F.strip && F.strip.late) C.unshift(chip('Step over', 'a'));
+    if (LOCAL.copy) C.unshift(chip('Remark copied', 'a')); if (LOCAL.cmis) C.unshift(chip('Clause not as applied', 'a')); if (F.strip && F.strip.past) C.unshift(chip('Past PSGA due date')); else if (F.strip && F.strip.late) C.unshift(chip('Step over', 'a'));
     if (F.scr && (F.scr.ok === 'Y' || F.scr.ok === 'X')) C.push(chip('Scrutinised', 'g')); return C; }
   function drawBar() { var s = F && F.strip; bar((s && s.svc_name || PNAME + ' file') + (APP ? ' · ' + APP.split('/').pop() : ''), stripLine(s), F ? chipsOf(F) : []); }
 
@@ -794,8 +800,8 @@ function daftrPanel(T) {
     try { F = await T.srv('file', { portal: 'js', app_no: APP, task: task, log: 1 }); } catch (e) { bar(APP, e.message); return; }
     drawBar(); render();
     /* the remarks of every stage, then the checks (copy, income, name) on the server too */
-    try { var D = await readFile(APP); F._rd = D; render(); incLate(); try { boxCheck(remarkBox(F.me.part)); } catch (e0) {} if (D.rmk.length || D.app.name || (D.dg && D.dg.rows)) { var r = await T.srv('rmk', chkBody(APP, D, certNow()));
-      F.flags = r.flags || F.flags; F._incs = r.inc || {}; F._inc = (r.inc && (r.inc.N || r.inc.B)) || null; F._sho = r.sho || null; drawBar(); render(); incLate(); } } catch (e) { F._rderr = e.message; render(); }
+    try { var D = await readFile(APP); F._rd = D; render(); late(); try { boxCheck(remarkBox(F.me.part)); } catch (e0) {} if (D.rmk.length || D.app.name || (D.dg && D.dg.rows)) { var r = await T.srv('rmk', chkBody(APP, D, certNow()));
+      F.flags = r.flags || F.flags; F._incs = r.inc || {}; F._inc = (r.inc && (r.inc.N || r.inc.B)) || null; F._sho = r.sho || null; drawBar(); render(); late(); } } catch (e) { F._rderr = e.message; render(); }
     watchBox();
   }
   var lastCert = function (D) { var x = ((D && D.rmk) || []).slice().reverse().find(function (y) { return y.cinc || y.cname; }); return x ? { inc: x.cinc, name: x.cname, father: x.cfather } : {}; };
@@ -838,11 +844,13 @@ function daftrPanel(T) {
   function copyOf(t) { var P = prevRemarks(); for (var i = P.length - 1; i >= 0; i--) if (sim(t, P[i].text) >= 0.6) return P[i].stage; return ''; }
   var watched = null;
   /* 29.9.1 the income typed in the certificate box after Daftr wrote the remark fills its "Rs [amount]" */
-  var incW = 0; function watchInc() { if (incW) return; incW = 1; document.addEventListener('change', function (e) { var t = e.target; try { if (t && t.tagName === 'INPUT' && /income/i.test(labelFor(t))) incLate(); } catch (x) {} }, true); }
+  var incW = 0; function watchInc() { if (incW) return; incW = 1; document.addEventListener('change', function (e) { var t = e.target; try { if (t && t.tagName === 'INPUT' && /income/i.test(labelFor(t))) late(); } catch (x) {} }, true); }
   function watchBox() { watchInc(); var el = remarkBox(F.me.part); if (!el || el === watched) return; watched = el; var tm = 0;
     el.addEventListener('input', function () { clearTimeout(tm); tm = setTimeout(function () { boxCheck(el); }, 700); }); }
-  function boxCheck(el) { if (!el) return; var c = copyOf(el.value), m = missRep(el.value).join(', ');
-    if (c !== LOCAL.copy || m !== (LOCAL.miss || '')) { LOCAL.copy = c; LOCAL.miss = m; mark(el, c || m ? AMBER : GREEN); drawBar(); render(); } }
+  /** 29.9.3 the clause a domicile remark names, against the clause of the application ("1(b)|7"); '' when they agree or either is not known */
+  function clMiss(v) { try { if (codeNow() !== 'DOM') return ''; var a = clNorm(clauseOf()); if (!a) return ''; var m = String(v || '').match(/\bclause\s*[-:.]?\s*([12]\s*\(\s*[ab]\s*\)|[1-7](?!\d))/i), r = m ? clNorm('clause ' + m[1]) : ''; return r && r !== a ? r + '|' + a : ''; } catch (e) { return ''; } }
+  function boxCheck(el) { if (!el) return; var c = copyOf(el.value), m = missRep(el.value).join(', '), q = clMiss(el.value);
+    if (c !== LOCAL.copy || m !== (LOCAL.miss || '') || q !== (LOCAL.cmis || '')) { LOCAL.copy = c; LOCAL.miss = m; LOCAL.cmis = q; mark(el, c || m || q ? AMBER : GREEN); drawBar(); render(); } }
   /* Submit: what is in the box goes to Daftr on the next page (the portal leaves this page at once) */
   document.addEventListener('click', function (e) { var b = e.target && e.target.closest && e.target.closest('#SubmitButton,input[type=submit],button[type=submit]'); if (!b || (KIND !== 'form' && KIND !== 'bform') || PORTAL !== 'js' || !F) return;
     var el = remarkBox(F.me.part), t = el ? String(el.value || '').trim() : '', s = histSrc(), c = certNow(), D = F._rd, ac = checkedLab('action'), tk = checkedLab('task'), k = ac ? kindOf(F.me.part, ac, tk) : '';
@@ -857,6 +865,7 @@ function daftrPanel(T) {
     if (!part) { sheet('<div class="n b">Your post has no part on this form in Daftr.</div>'); return; }
     /* flags */
     var fl = (F.flags || []).map(function (f) { return '<li><b>' + esc((F.flagw && F.flagw[f.kind]) || f.kind) + ':</b> ' + esc(f.text) + '</li>'; });
+    if (LOCAL.cmis) fl.unshift('<li><b>Clause not as applied:</b> the remark says clause ' + esc(LOCAL.cmis.split('|')[0]) + ', the application says clause ' + esc(LOCAL.cmis.split('|')[1]) + '. Change the remark before you Submit.</li>');
     if (LOCAL.miss) fl.unshift('<li><b>Report not on this file:</b> the remark names the report of the ' + esc(LOCAL.miss.replace(/, ([^,]*)$/, ' and $1')) + ', but this file has no such stage on JanSugam. Change the remark before you Submit.</li>');
     if (LOCAL.copy) fl.unshift('<li><b>Remark copied:</b> this remark is the same as the ' + esc(short(LOCAL.copy)) + '\'s. Write what you checked yourself. If you Submit it as it is, Daftr flags it to the BCG and the Tehsildar.</li>');
     if (fl.length) H.push('<div class="sec"><h4>Flags</h4><ul>' + fl.join('') + '</ul><div class="hi">Flags go to the Patwari, NT, BCG and the Tehsildar.</div></div>');
@@ -1106,8 +1115,8 @@ function daftrPanel(T) {
      * for all the files"): on the bulk form, one remark that is true of every file, and only when Daftr cleared all of them */
     var bf = KIND === 'bform', B0 = LOCAL.bulk || {}, bk = bf && /issue/.test(o.kind);
     var d = text ? null : bf ? (bk ? (B0.ok ? drafts().filter(function (x) { return x.kind === 'bulk'; })[0] || null : null) : o.kind === 'mark' ? drafts().filter(function (x) { return x.kind === 'mark'; })[0] || null : null) : (F.drafts || []).find(function (x) { return x.kind === o.kind; }), el = remarkBox(F.me.part);
-    if (text && el) { putIn(el, text); did.push('the remark from your reasons'); }
-    else if (d && el) { putIn(el, fillDraft(d.text, F)); boxCheck(el); did.push('the remark: ' + d.title + (d.ok ? '' : ' (draft not approved yet)')); if (/\[/.test(fillDraft(d.text, F))) you.push('the blanks in [ ] in the remark'); }
+    if (text && el) { putIn(el, text); keepFill(null); did.push('the remark from your reasons'); }
+    else if (d && el) { var ft = fillDraft(d.text, F); putIn(el, ft); keepFill(el, d.text); boxCheck(el); did.push('the remark: ' + d.title + (d.ok ? '' : ' (draft not approved yet)')); if (/\[/.test(ft)) you.push('the blanks in [ ] in the remark'); }
     else if (el) you.push(bf ? (bk && B0.bad ? 'the remark, after you take off the ' + B0.bad + ' file' + (B0.bad > 1 ? 's' : '') + ' not cleared in Daftr' : 'one remark that fits all ' + (B0.n || BAPPS.length) + ' files') : 'the remark (no approved draft for this choice)');
     LOCAL.dec = { kind: o.kind, i: OPTS.indexOf(o), rs: rs || null };
     if (F.me.part === 'teh' && KIND === 'form' && o.kind !== 'mark') { try { var ok = /issue/.test(o.kind) ? ((F.flags || []).length ? 'X' : 'Y') : 'N'; var r = await T.srv('scr', { app_no: APP, ok: ok, note: ok === 'X' ? 'Issue anyway' : o.label }); F.scr = { ok: r.ok, at: new Date().toISOString().slice(0, 16).replace('T', ' ') }; } catch (e) {} }
@@ -1135,7 +1144,7 @@ function daftrPanel(T) {
       '<button class="s" id="dp">Put in ' + (F.me.part === 'ph' ? 'the report box' : 'Remarks box') + '</button><button id="dw">Write my own</button>' +
       '<div class="hi">Blanks in [ ] are yours to fill. No second remark in Daftr: Daftr reads it back after Submit.</div></div>'; }
   function wireDr() { on('[data-dr]', function (el) { DR = Number(el.getAttribute('data-dr')); render(); });
-    on('#dp', function () { var d = drafts()[DR]; if (!d) return; var el = remarkBox(F.me.part); if (!el) return note('a', 'No remark box found on this page.'); var had = String(el.value || '').trim(); putIn(el, fillDraft(d.text, F)); boxCheck(el); if (had) note('b', 'What was typed there before was replaced.'); tog(false); });
+    on('#dp', function () { var d = drafts()[DR]; if (!d) return; var el = remarkBox(F.me.part); if (!el) return note('a', 'No remark box found on this page.'); var had = String(el.value || '').trim(); putIn(el, fillDraft(d.text, F)); keepFill(el, d.text); boxCheck(el); if (had) note('b', 'What was typed there before was replaced.'); tog(false); });
     on('#dw', function () { var el = remarkBox(F.me.part); if (el) { try { el.scrollIntoView({ block: 'center' }); el.focus(); } catch (e) {} } tog(false); }); }
 
   /* after Submit (board 21): where the file went, and the next file. The Tehsildar's Issue goes to signing first: after he signs,
