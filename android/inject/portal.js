@@ -328,6 +328,37 @@
   }
   arm(window);
 
+  /* 29.9.2 what sections 6 and 7 share: a note on the page, a file's kind by its first bytes, its name, the hand-over to Daftr */
+  var PV = (function () {
+    var note = function (t, keep) {
+      var D = document, n = D.getElementById('daftr-pv');
+      if (!t) { if (n) n.remove(); return; }
+      if (!n) { n = D.createElement('div'); n.id = 'daftr-pv'; n.setAttribute('role', 'status'); n.style.cssText = 'position:fixed;left:12px;right:12px;bottom:18px;z-index:2147483646;background:#14213d;color:#fff;font:15px/1.4 Roboto,Arial,sans-serif;padding:12px 14px;border-radius:12px;box-shadow:0 4px 16px rgba(0,0,0,.35)'; (D.body || D.documentElement).appendChild(n); }
+      n.textContent = t; clearTimeout(n.__t); n.__t = setTimeout(function () { n.remove(); }, keep ? 9000 : 4000); };
+    var magic = function (u8) { var h = function (a) { return a.every(function (v, i) { return u8[i] === v; }); };
+      return h([0x25, 0x50, 0x44, 0x46]) ? 'application/pdf' : h([0xFF, 0xD8, 0xFF]) ? 'image/jpeg' : h([0x89, 0x50, 0x4E, 0x47]) ? 'image/png' : h([0x47, 0x49, 0x46]) ? 'image/gif' : ''; };
+    var b64 = function (u8) { var s = '', C = 0x8000; for (var i = 0; i < u8.length; i += C) s += String.fromCharCode.apply(null, u8.subarray(i, i + C)); return btoa(s); };
+    var hand = function (u8, type, name, from) {
+      if (u8.length > 15000000) { note('This paper is too big to show in Daftr. Open it on the computer.', 1); return Promise.resolve(false); }
+      return call('todaftr', { go: 'paper29', args: { b64: b64(u8), type: type, name: name, from: from } }).then(function () { note(''); return true; }); };
+    var nameOf = function (cd, type, fallback) {   // the portal's own file name, with the extension its bytes say (RCCMS sent ".txt")
+      var f = /filename\*?=(?:UTF-8'')?["']?([^"';]+)/i.exec(cd || ''), n = ''; try { n = f ? decodeURIComponent(f[1]).trim() : ''; } catch (e) { n = f ? f[1].trim() : ''; }
+      if (!n) n = fallback || 'Paper';
+      var ext = type === 'application/pdf' ? '.pdf' : type === 'image/png' ? '.png' : type === 'image/gif' ? '.gif' : '.jpg';
+      return n.replace(/\.(pdf|png|jpe?g|gif|txt|html?|bin|aspx)$/i, '') + ext; };
+    var tell = function (pre, u, x, what) {   // what the portal answered, for Daftr's failures list: path, status, type, name's extension, size, first bytes
+      try { var p = new URL(u, location.href).pathname, h = x && x.b ? Array.prototype.slice.call(x.b.subarray(0, 8)).map(function (v) { return ('0' + v.toString(16)).slice(-2); }).join('') : '';
+        var s = ''; if (x && x.b && /html|text/.test(x.ct)) { try { s = new TextDecoder('utf-8').decode(x.b.slice(0, 200000)); } catch (e) {} }
+        var hint = s ? ['embed', 'iframe', 'object', 'data:application', 'location', 'window.open', 'login', 'session'].filter(function (k) { return s.toLowerCase().indexOf(k) >= 0; }).join('+') : '';
+        var fx = x && x.cd ? (/filename[^;]*?\.([a-z0-9]{2,5})["']?\s*(;|$)/i.exec(x.cd) || [0, 'none'])[1] : '-';
+        call('pnl', { body: { op: 'pv', why: pre + what + ' ' + p + ' st=' + (x ? x.st : '-') + ' ct=' + (x ? x.ct.slice(0, 40) : '-') + ' fx=' + fx + ' n=' + (x && x.b ? x.b.length : 0) + ' b=' + h + (hint ? ' has=' + hint : '') + ' app=' + (window.__daftrAppVer || '') } }); } catch (e) {} };
+    var get = function (m, u, body, hd) {   // the same request the page would make, with the page's login
+      var h = Object.assign({}, hd || {}); if (typeof body === 'string') h['Content-Type'] = 'application/x-www-form-urlencoded';
+      return fetch(u, { method: m, body: body == null ? undefined : body, headers: h, credentials: 'include', redirect: 'follow' }).then(function (r) {
+        return r.arrayBuffer().then(function (b) { return { ok: r.ok, st: r.status, ct: (r.headers.get('content-type') || '').toLowerCase(), cd: r.headers.get('content-disposition') || '', b: new Uint8Array(b), url: r.url || u }; }); }); };
+    return { note: note, magic: magic, b64: b64, hand: hand, nameOf: nameOf, tell: tell, get: get };
+  })();
+
   /* ---------- 6. 29.9.1 a paper JanSugam shows in a window of its own (his photos 21 Dec 2026, 4:03 PM) ----------
    * "view" beside a paper (the Patwari's report PDF, a document, a certificate) makes JanSugam open a blank second window
    * and post a form into it (formPostCommon "P~Document"), or open the paper's address in one. In the app that window
@@ -340,19 +371,10 @@
     var WO = window.open, FS = HTMLFormElement.prototype.submit, CAP = null, last = null, busyAt = 0;
     var isPaper = function (u) { try { var x = new URL(String(u), location.href); return x.hostname === HOST && PAPER.test(x.pathname) && !PAGE.test(x.pathname); } catch (e) { return false; } };
     var stub = function () { return { closed: false, close: function () { this.closed = true; }, focus: function () {}, blur: function () {}, postMessage: function () {}, location: { href: 'about:blank' }, document: document.implementation.createHTMLDocument('') }; };
-    var note = function (t, keep) {
-      var D = document, n = D.getElementById('daftr-pv');
-      if (!t) { if (n) n.remove(); return; }
-      if (!n) { n = D.createElement('div'); n.id = 'daftr-pv'; n.setAttribute('role', 'status'); n.style.cssText = 'position:fixed;left:12px;right:12px;bottom:18px;z-index:2147483646;background:#14213d;color:#fff;font:15px/1.4 Roboto,Arial,sans-serif;padding:12px 14px;border-radius:12px;box-shadow:0 4px 16px rgba(0,0,0,.35)'; (D.body || D.documentElement).appendChild(n); }
-      n.textContent = t; clearTimeout(n.__t); n.__t = setTimeout(function () { n.remove(); }, keep ? 9000 : 4000); };
-    var magic = function (u8) { var h = function (a) { return a.every(function (v, i) { return u8[i] === v; }); };
-      return h([0x25, 0x50, 0x44, 0x46]) ? 'application/pdf' : h([0xFF, 0xD8, 0xFF]) ? 'image/jpeg' : h([0x89, 0x50, 0x4E, 0x47]) ? 'image/png' : h([0x47, 0x49, 0x46]) ? 'image/gif' : ''; };
+    var note = PV.note, magic = PV.magic, b64 = PV.b64;
     var tokOf = function (u, body) { try { var q = new URL(u, location.href).searchParams.get('OWASP_CSRFTOKEN'); if (q) return q; } catch (e) {} try { return body ? new URLSearchParams(body).get('OWASP_CSRFTOKEN') || '' : ''; } catch (e) { return ''; } };
     var ask = function (m, u, body) {   // the same request a browser's window would make, with the page's login
-      var h = { 'X-Requested-With': 'XMLHttpRequest' }, t = tokOf(u, body); if (t) h.OWASP_CSRFTOKEN = t;
-      if (body != null) h['Content-Type'] = 'application/x-www-form-urlencoded';
-      return fetch(u, { method: m, body: body == null ? undefined : body, headers: h, credentials: 'include', redirect: 'follow' }).then(function (r) {
-        return r.arrayBuffer().then(function (b) { return { ok: r.ok, st: r.status, ct: (r.headers.get('content-type') || '').toLowerCase(), cd: r.headers.get('content-disposition') || '', b: new Uint8Array(b), url: r.url || u }; }); }); };
+      var h = { 'X-Requested-With': 'XMLHttpRequest' }, t = tokOf(u, body); if (t) h.OWASP_CSRFTOKEN = t; return PV.get(m, u, body, h); };
     var inner = function (x) {   // a page that only holds the paper: its frame, embed, object, picture or data address
       var s = ''; try { s = new TextDecoder('utf-8').decode(x.b.slice(0, 3000000)); } catch (e) { return null; }
       var d = /data:(application\/pdf|image\/(?:png|jpe?g|gif));base64,([A-Za-z0-9+\/=\s]{200,})/i.exec(s);
@@ -362,25 +384,14 @@
         try { var a = new URL(v, x.url); if (a.hostname !== HOST) continue; if (m[1].toLowerCase() === 'img' && !/\.(png|jpe?g|gif)(\?|$)|view|download|show|image/i.test(a.pathname + a.search)) continue;
           if (/^(iframe|embed|object|img)$/i.test(m[1]) || /\.pdf(\?|$)|download|viewUploaded|viewDocument/i.test(a.pathname + a.search)) return { url: a.href }; } catch (e) {} }
       return null; };
-    var nameOf = function (x, type, fallback) {
-      var f = /filename\*?=(?:UTF-8'')?["']?([^"';]+)/i.exec(x.cd || ''), n = f ? decodeURIComponent(f[1]).trim() : '';
-      if (!n) n = fallback || 'JanSugam paper';
-      var ext = type === 'application/pdf' ? '.pdf' : type === 'image/png' ? '.png' : '.jpg';
-      return n.replace(/\.(pdf|png|jpe?g|gif)$/i, '') + ext; };
+    var nameOf = function (x, type, fallback) { return PV.nameOf(x.cd, type, fallback || 'JanSugam paper'); };
     var label = function () {   // which paper: the application number and the box's own words, e.g. "Upload Report (PDF Format)"
       var app = ''; try { app = ((document.body && document.body.innerText) || '').match(/JK-[A-Z]{2,5}-[A-Z]{2,5}\/\d{4}\/\d{3,9}/); app = app ? app[0].replace(/\//g, '-') : ''; } catch (e) {}
       var el = last && document.contains(last) ? last : null, t = '';
       for (var k = 0; el && k < 6 && !t; k++, el = el.parentElement) { var L = el.querySelector && el.querySelector('label.lbl, label, th, td.lbl'); if (L && !L.contains(last)) t = (L.textContent || '').replace(/\s+/g, ' ').replace(/[*:]+/g, '').trim(); }
       return [app, t.slice(0, 60)].filter(Boolean).join(' '); };
-    var b64 = function (u8) { var s = '', C = 0x8000; for (var i = 0; i < u8.length; i += C) s += String.fromCharCode.apply(null, u8.subarray(i, i + C)); return btoa(s); };
-    var hand = function (u8, type, name) {
-      if (u8.length > 15000000) { note('This paper is too big to show in Daftr. Open it on the computer.', 1); return Promise.resolve(false); }
-      return call('todaftr', { go: 'paper29', args: { b64: b64(u8), type: type, name: name, from: 'js' } }).then(function () { note(''); return true; }); };
-    var tell = function (u, x, what) {   // what JanSugam answered, for Daftr's failures list: the path, status, type, size, first bytes
-      try { var p = new URL(u, location.href).pathname, h = x && x.b ? Array.prototype.slice.call(x.b.subarray(0, 8)).map(function (v) { return ('0' + v.toString(16)).slice(-2); }).join('') : '';
-        var s = ''; if (x && x.b && /html|text/.test(x.ct)) { try { s = new TextDecoder('utf-8').decode(x.b.slice(0, 200000)); } catch (e) {} }
-        var hint = s ? ['embed', 'iframe', 'object', 'data:application', 'location', 'login', 'session'].filter(function (k) { return s.toLowerCase().indexOf(k) >= 0; }).join('+') : '';
-        call('pnl', { body: { op: 'pv', why: what + ' ' + p + ' st=' + (x ? x.st : '-') + ' ct=' + (x ? x.ct.slice(0, 40) : '-') + ' n=' + (x && x.b ? x.b.length : 0) + ' b=' + h + (hint ? ' has=' + hint : '') + ' app=' + (window.__daftrAppVer || '') } }); } catch (e) {} };
+    var hand = function (u8, type, name) { return PV.hand(u8, type, name, 'js'); };
+    var tell = function (u, x, what) { PV.tell('', u, x, what); };
     var show = function (m, u, body, again) {   // true: shown in Daftr; false: not a paper, so it opens as before
       if (Date.now() - busyAt < 1500) return Promise.resolve(true); busyAt = Date.now();
       var fb = label(); note('Opening the paper in Daftr…');
@@ -421,6 +432,76 @@
       return FS.apply(this, arguments); };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wrap); else wrap();
     window.addEventListener('load', wrap);
+  })();
+  /* ---------- 7. 29.9.2 a file RCCMS gives (his photos 21 Dec 2026, 5:04 and 5:07 PM: "Notices received are downloaded as .txt",
+   * "Any pdf is getting downloaded as txt": SNotice_RD....txt from Received Notices, 1_RD....txt from a case's Download) ----------
+   * Revenue Plus, Auto Appeals and RCCMS (ASP.NET) give a file as the answer to the page's own form or to a link, and RCCMS
+   * names it without its type, so the app saved it as text, asking again without the page's form. A tap on a file (a PDF
+   * icon, or "Download"/"View" under a File, Download, Notice or Document column) now makes Daftr ask the portal itself,
+   * with the same form or link and the same login, and show the file in Daftr (Save, Share, Print, Back to the portal).
+   * A tap that is not a file, or anything that would change the case (delete, upload, save, send ...), goes on as before. */
+  var PVK = { 'rccms.jk.gov.in': 'rc', 'revenue.jk.gov.in': 'rp', 'aas.jk.gov.in': 'aas' }[HOST];
+  if (PVK) (function () {
+    var NAME = { rc: 'RCCMS', rp: 'Revenue Plus', aas: 'Auto Appeals' }[PVK], busyAt = 0, pass = null;
+    var BAD = /delet(?!ed)|\bdel\b|remov(?!ed)|trash|upload(?!ed)|save|submit(?!ted)|updat(?!ed)|edit|cancel(?!l?ed)|send|forward(?!ed)|close(?!d)|approv(?!ed)|reject(?!ed)|dispose(?!d)|sign(?!ed|at)|logout|add\b|new\b/i,
+      ICON = /pdf|acrobat|download|\bfile|\bdoc|view|attach|paper|clip/i, NOTICON = /del|trash|cross|remov|cancel|close|edit|pencil|\badd|plus|upload|save|send|tick|sign(?!ed)/i;
+    var said = function (el) { var img = el.tagName === 'INPUT' || el.tagName === 'IMG' ? el : el.querySelector && el.querySelector('img');
+      return { img: img, words: [el.textContent, el.title, el.getAttribute('aria-label'), el.value, el.id, el.name, el.getAttribute('href'), el.getAttribute('onclick'), img && img.alt, img && img.title, img && img.getAttribute('src')].filter(Boolean).join(' ') }; };
+    var colOf = function (el) {   // the words at the head of the column the tap is in
+      var td = el.closest('td,th'), tr = td && td.parentElement, tb = tr && tr.closest('table'); if (!tb || !tb.rows.length) return '';
+      var hr = tb.tHead && tb.tHead.rows[0] || tb.rows[0]; if (hr === tr) return ''; var c = hr.cells[td.cellIndex]; return c ? (c.textContent || '').replace(/\s+/g, ' ').trim() : ''; };
+    var fileEl = function (t) {
+      var el = t && t.closest && t.closest('a,input[type=image],input[type=submit],input[type=button],button,img[onclick]'); if (!el || el.closest('[id^="daftr-"],[data-daftr]')) return null;   // Daftr's own panel, mapper, notes
+      var S = said(el), w = S.words.replace(/new\s+WebForm_PostBackOptions|__doPostBack|WebForm_DoPostBackWithOptions|WebForm_PostBackOptions|javascript|ContentPlaceHolder\d*|ctl\d+/gi, ' ');
+      if (BAD.test(w) || /confirm\s*\(/i.test(el.getAttribute('onclick') || '')) return null;   // a change, or a tap the page asks "are you sure" about, is never a file
+      var txt = (el.textContent || el.value || '').replace(/\s+/g, ' ').trim(), col = colOf(el), iw = S.img ? [S.img.getAttribute('src'), S.img.alt, S.img.title].join(' ') : '';
+      var icon = !!S.img && ICON.test(iw) && !NOTICON.test(iw), plain = !!S.img && !NOTICON.test(iw);
+      var fileCol = /file|download|document|notice|order|paper|attachment|pdf|annexure/i.test(col);
+      if (icon || (fileCol && (txt ? /^(download|view|view file|download file|open|view pdf|pdf|view document|view notice|view order)$/i.test(txt) : plain))) return el;
+      var h = el.getAttribute('href') || ''; return /\.pdf(\?|#|$)/i.test(h) ? el : null; };
+    var bodyOf = function (form, extra) {   // the page's own form, as the tap would send it
+      var fd = new FormData(form); Object.keys(extra).forEach(function (k) { fd.set(k, extra[k]); });
+      if (/multipart/i.test(form.enctype || '')) return fd;
+      var p = new URLSearchParams(); fd.forEach(function (v, k) { if (typeof v === 'string') p.append(k, v); }); return p.toString(); };
+    var askOf = function (el) {
+      var h = el.getAttribute('href') || '', oc = el.getAttribute('onclick') || '', s = (h + ' ' + oc).replace(/&quot;/g, '"');
+      var form = el.form || el.closest('form') || document.forms[0], act = form ? (form.action || location.href) : location.href;
+      var pb = /__doPostBack\(\s*['"]([^'"]*)['"]\s*,\s*['"]([^'"]*)['"]/.exec(s) || /WebForm_PostBackOptions\(\s*["']([^"']+)["']\s*,\s*["']([^"']*)["']/.exec(s);
+      if (pb && form) return { m: 'POST', u: act, body: bodyOf(form, { __EVENTTARGET: pb[1], __EVENTARGUMENT: pb[2] }) };
+      if (el.tagName === 'INPUT' && el.name && form) { var o = {}; if (el.type === 'image') { o[el.name + '.x'] = '9'; o[el.name + '.y'] = '9'; } else o[el.name] = el.value || ''; o.__EVENTTARGET = ''; o.__EVENTARGUMENT = ''; return { m: 'POST', u: act, body: bodyOf(form, o) }; }
+      var wo = /window\.open\(\s*['"]([^'"]+)['"]/.exec(s); if (wo) return { m: 'GET', u: new URL(wo[1], location.href).href };
+      if (h && !/^(javascript:|#)/i.test(h)) return { m: 'GET', u: new URL(h, location.href).href };
+      return null; };
+    var inner = function (x) {   // an answer that is a page: the file it holds (a frame, an embed, a data address) or opens (a script)
+      var s = '', cur = ''; try { s = new TextDecoder('utf-8').decode(x.b.slice(0, 3000000)); cur = document.documentElement.innerHTML; } catch (e) { return null; }
+      var d = /data:(application\/pdf|image\/(?:png|jpe?g|gif));base64,([A-Za-z0-9+\/=\s]{200,})/i.exec(s); if (d && cur.indexOf(d[2].slice(0, 200)) < 0) return { data: d[2].replace(/\s+/g, ''), type: d[1].toLowerCase() };
+      // only what the tap brought: a frame or script already on this page belongs to another row (never show the wrong paper)
+      var re = /<(iframe|embed|object)\b[^>]*?\b(src|data)\s*=\s*["']([^"']+)["']|window\.open\(\s*['"]([^'"]+)['"]|location(?:\.href)?\s*=\s*['"]([^'"]+)['"]/gi, m;
+      while ((m = re.exec(s))) { var raw = m[3] || m[4] || m[5] || '', v = raw.replace(/&amp;/g, '&'); if (!v || /^(javascript|#|data:|about:)/i.test(v) || /\.(css|js|ico|png|gif|jpe?g)(\?|$)/i.test(v) || /login|default\.aspx|logout/i.test(v)) continue;
+        if (cur.indexOf(raw) >= 0 || cur.indexOf(v) >= 0 || cur.indexOf(v.replace(/&/g, '&amp;')) >= 0) continue;
+        try { var a = new URL(v, x.url); if (a.hostname === HOST) return { url: a.href }; } catch (e) {} }
+      return null; };
+    var nameFb = function (el) {   // the row's own words when the portal gives no name: e.g. "Memo of Petition / Appeal / Application"
+      var tr = el.closest('tr'), L = tr ? [].map.call(tr.cells, function (c) { return c.contains(el) ? '' : (c.textContent || '').replace(/\s+/g, ' ').trim(); }).filter(function (t) { return t && t.length > 2 && !/^\d+\.?$/.test(t); }) : [];
+      return (NAME + ' ' + (L[0] || 'paper')).replace(/[\\\/:*?"<>|]+/g, '-').slice(0, 80); };
+    var show = function (el, q, again) {
+      var fb = nameFb(el), base = ''; try { base = q.m === 'GET' ? decodeURIComponent(new URL(q.u).pathname.split('/').pop() || '') : ''; } catch (e) {}
+      if (/\.[a-z0-9]{2,4}$/i.test(base) && !/\.(aspx?|ashx|php|jsp|do)$/i.test(base)) fb = base.slice(0, 100); PV.note('Opening the file in Daftr…');
+      return PV.get(q.m, q.u, q.body).then(function (x) {
+        var t = PV.magic(x.b);
+        if (t) return PV.hand(x.b, t, PV.nameOf(x.cd, t, fb), PVK);
+        if (!x.ok) { PV.tell(PVK + ' ', q.u, x, 'error'); PV.note(NAME + ' did not give the file (error ' + x.st + '). Try again, or open it on the computer.', 1); return true; }
+        var i = inner(x);
+        if (i && i.data) { var bin = atob(i.data), u8 = new Uint8Array(bin.length); for (var k = 0; k < bin.length; k++) u8[k] = bin.charCodeAt(k); return PV.hand(u8, i.type === 'image/jpg' ? 'image/jpeg' : i.type, PV.nameOf(x.cd, i.type, fb), PVK); }
+        if (i && i.url && !again) return show(el, { m: 'GET', u: i.url }, 1);
+        PV.tell(PVK + ' ', q.u, x, 'notfile'); PV.note(''); return false;
+      }).catch(function (e) { PV.tell(PVK + ' ', q.u, null, 'net ' + String(e && e.message || e).slice(0, 60)); PV.note('Daftr could not reach ' + NAME + ' for the file. Check the internet, then tap it again.', 1); return true; }); };
+    document.addEventListener('click', function (e) {
+      var el = fileEl(e.target); if (!el) return; if (pass === el) { pass = null; return; }
+      var q = askOf(el); if (!q) return;
+      e.preventDefault(); e.stopPropagation(); if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+      if (Date.now() - busyAt < 1500) return; busyAt = Date.now();
+      show(el, q).then(function (ok) { if (ok) return; pass = el; try { el.click(); } catch (x) {} setTimeout(function () { if (pass === el) pass = null; }, 1500); }); }, true);
   })();
 
   if (HOST === 'jansugam.jk.gov.in') {
