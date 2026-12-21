@@ -277,7 +277,18 @@
     call('progress', { t: t, l: l.slice(0, 300), end: end });
   }
   var tmr = 0; function soon() { if (tmr) return; tmr = setTimeout(function () { tmr = 0; scan(); }, 600); }
-  function boot() { scan(); try { new MutationObserver(soon).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'] }); } catch (e) {} setTimeout(scan, 1500); }
+  /* 29.10.1 (his words 22 Dec 2026, 12:19 AM: "There is a session timing of 30 minutes on jansugam. It automatically logs out
+   * after that"): a reading lives in its page. A new page of this tab that finds the reader's mark (rd25bm.js) means the
+   * reading ended without saying so, mostly the portal's logout: the app is told, so it stops "reading" and the portal opens
+   * afresh. The mark is the reader's own; nothing of the portal is read or changed. */
+  function rdGone() {
+    if (!TOP) return; var m = null; try { m = JSON.parse(sessionStorage.getItem('daftrRdOn') || 'null'); sessionStorage.removeItem('daftrRdOn'); } catch (e) { return; }
+    if (!m || !(Date.now() - (Number(m.t) || 0) < 12 * 36e5)) return;
+    var t = (document.title + ' ' + (document.body ? txt(document.body).slice(0, 600) : '')).toLowerCase(), out = /login\.do|tab_?error|error\.do/i.test(location.pathname) || location.pathname === '/' || /session\s+(?:has\s+)?(?:expired|invalidated)|already\s+open\s+in\s+one\s+tab|log ?in|sign in/.test(t), P = m.p || 'The portal';
+    call('progress', { t: out ? 'Reading stopped: ' + P + ' logged you out' : 'Reading stopped: the page changed',
+      l: (m.k === 'year' ? 'Daftr kept every application it read. Log in, then tap Daftr reader, Read this year (once): it goes on from where it stopped.' : 'Daftr kept what it read. Log in if needed, then tap Daftr reader, Read now.'), end: 'end' });
+  }
+  function boot() { rdGone(); scan(); try { new MutationObserver(soon).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'] }); } catch (e) {} setTimeout(scan, 1500); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 
   /* ---------- files the portal makes on the page (blob links) go to Download/Daftr ---------- */

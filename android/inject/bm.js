@@ -2,7 +2,7 @@
 window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
   OPT = OPT || {};
   var host = location.hostname, isJS = host === 'jansugam.jk.gov.in', isRP = host === 'revenue.jk.gov.in', isAA = host === 'aas.jk.gov.in', isRC = host === 'rccms.jk.gov.in', PORTAL = isJS ? 'JanSugam' : isAA ? 'Auto Appeal' : isRC ? 'RCCMS' : 'Revenue Plus', KIND = OPT.kind === 'year' ? 'year' : 'daily';
-  var BTN = EXT ? 'the Daftr reader button' : 'the Daftr reader bookmark';
+  var BTN = OPT.app ? 'Daftr reader' : EXT ? 'the Daftr reader button' : 'the Daftr reader bookmark';   // 29.10.1 the app's own button
   if (!isJS && !isRP && !isAA && !isRC) { alert('Open JanSugam, Revenue Plus, RCCMS or the Auto Appeal System, log in with the office login, then click ' + BTN + ' again.'); return; }
   if (window.__drd) return; window.__drd = 1;
   var DO = DA.replace(/^(https?:\/\/[^/]+).*$/, '$1'), box = document.createElement('div');
@@ -17,6 +17,11 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
    * with the reading (box), to see later. */
   var APP = !!(OPT.app && window.__daftrCall), shut = false, gone = 0, pq = null, pt = 0, ptm = 0;
   if (APP) window.__daftrRdDirect = 1;
+  /* 29.10.1 (his words 22 Dec 2026, 12:19 AM: "There is a session timing of 30 minutes on jansugam. It automatically logs out
+   * after that"): a reading ends with its page. While one runs in the app this tab keeps a mark; the next page of the tab
+   * (JanSugam's login after its logout, or any other) finds the mark and tells the app the reading stopped (portal.js),
+   * so the app is not left "reading" with the portal shut out. Every end of a reading takes the mark away (bye). */
+  if (APP) try { sessionStorage.setItem('daftrRdOn', JSON.stringify({ t: Date.now(), p: PORTAL, k: KIND })); } catch (x) {}
   var keep = function () { if (shut || box.isConnected) return; gone++; try { ((gone > 1 ? null : document.body) || document.documentElement).appendChild(box); } catch (x) {} };
   var kt = setInterval(function () { if (shut) clearInterval(kt); else keep(); }, 1000);
   /* 26.0.6: a portal page wider than the phone (Revenue Plus) makes the page's frame wider than the screen, and a box
@@ -57,7 +62,7 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
   if (EXT) window.addEventListener('message', function (e) { if (e.source === window && e.data && e.data.t === 'pend20x-r' && rp[e.data.id]) { rp[e.data.id](e.data); delete rp[e.data.id]; } });
   var chk = function (j) { if (!j || j.ok === false || j.error) { var er = new Error(String((j && j.error) || 'Daftr refused.')); er.daftr = 1; throw er; } return j; };
   var openW = function () { var w = 400, h = 230; try { pw = window.open(DA + 'app.html#pendk', 'daftr_pendk', 'popup=yes,width=' + w + ',height=' + h + ',left=' + Math.max(0, (screen.availWidth || 1200) - w - 24) + ',top=' + Math.max(0, (screen.availHeight || 800) - h - 64)); } catch (x) { pw = null; } return !!pw; };
-  var bye = function () { try { if (pw && !pw.closed) pw.postMessage({ t: 'pend20k-bye' }, DO); } catch (x) {} };
+  var bye = function () { try { sessionStorage.removeItem('daftrRdOn'); } catch (x) {} try { if (pw && !pw.closed) pw.postMessage({ t: 'pend20k-bye' }, DO); } catch (x) {} };
   var relay = function () { if (rf) return rf; rf = new Promise(function (res, rej) {
     var t = setTimeout(function () { rej(new Error('The small Daftr window did not open. Open the Daftr app on this computer once, then click again.')); }, 60000);
     window.addEventListener('message', function (e) { if (e.origin !== DO || !e.data || e.source !== pw) return; if (e.data.t === 'pend20k-ready') { clearTimeout(t); res(pw); } if (e.data.t === 'pend20k-r' && rp[e.data.id]) { rp[e.data.id](e.data); delete rp[e.data.id]; } }); }); return rf; };
@@ -90,7 +95,12 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
     say(title, line, null, end); window.__drd = 0;
     /* 27.1.1 the server adds what changed since the last read and today's last-day files */
     var p = call(d).then(function (r) { if (r && r.dl && !stop) say(title, line + '\n' + r.dl, null, end); return r; }).catch(function () {}); return p; }
-  function stopped(where, why) { return finish('STOPPED', 0, { where: where, why: why }, 'Stopped halfway', why + '\nLog in again if needed, open the same page, then click ' + BTN + ' again: it continues where it stopped.', 'warn'); }
+  function stopped(where, why) { return finish('STOPPED', 0, { where: where, why: why }, 'Stopped halfway', why + (APP && KIND === 'year' ? '\nLog in again, then tap Daftr reader, Read this year (once): it goes on from where it stopped. What was read is kept.' : '\nLog in again if needed, open the same page, then ' + (APP ? 'tap ' : 'click ') + BTN + ' again: it continues where it stopped.'), 'warn'); }
+  /* 29.10.1 JanSugam's own page counts its 30 minutes from when it opened, then shows "Session expired please login again" and
+   * opens its login half a second later, which ends the reader with the page. Daftr leaves that timer as it is: it sees the
+   * message, saves the reading as stopped halfway (the year's finished parts and every application read stay) and says so. */
+  if (isJS) { var sx = function () { if (done || stop) return true; if ([].some.call(document.querySelectorAll('.blockMsg,.blockUI'), function (m) { return /session\s+(?:has\s+)?expired/i.test(txt(m)); })) { stopped('session', 'JanSugam logged you out: its page allows 30 minutes.'); return true; } return false; };
+    try { var sxo = new MutationObserver(function () { if (sx()) sxo.disconnect(); }); sxo.observe(document.body, { childList: true }); } catch (x) {} }
   function changed(where) { return finish('CHANGED', 0, { where: where, why: 'Page not as expected: ' + where }, 'This page has changed', PORTAL + ' shows a page Daftr does not know (' + where + '). Daftr stopped and saved nothing wrong.\nTell the Tehsildar: Daftr needs an update.', 'err'); }
   function fail(m) { if (stop) return; bye(); say('Not sent', m, null, 'err'); window.__drd = 0; }
   var atHm = function () { var a = new Date(); return (a.getHours() % 12 || 12) + ':' + pad(a.getMinutes()) + (a.getHours() < 12 ? ' AM' : ' PM'); };
