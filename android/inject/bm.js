@@ -377,19 +377,21 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
     order.filter(function (a) { return full[a]; }).forEach(function (a) { out.push(cases[a]); });
     var made = 0; try { while (out.length) { var chunk = out.splice(0, 40), r0 = await call({ action: 'rd25KRc', cases: chunk }); made += (r0 && r0.made) || 0; } } catch (e) { return fail(e.message); }
     /* 4. the documents, read by Daftr AI for the case briefs (new ones only, a few each day) */
-    var dn = 0, dr = 0, cap = Math.min(docs.length, Number(S.docCap) || 40);
-    for (var di = 0; di < cap && !stop; di++) { var x = docs[di]; say('Reading RCCMS', 'Case documents for the briefs: ' + (di + 1) + ' of ' + cap + '\n' + x.name, 78 + 20 * di / Math.max(1, cap));
+    var dn = 0, dr = 0, cap = Math.min(docs.length, Number(S.docCap) || 40), lim = 0;
+    /* 29.6 read once and kept: one document every few seconds (Google's free per-minute limit refused 58 in a row on
+     * 17 Dec); two refusals in a row and the rest wait for the next reading */
+    for (var di = 0; di < cap && !stop && lim < 2; di++) { var x = docs[di]; if (di) await sleep(3500); say('Reading RCCMS', 'Case documents for the briefs: ' + (di + 1) + ' of ' + cap + '\n' + x.name, 78 + 20 * di / Math.max(1, cap));
       try { var rs = await fetch(x.u, { credentials: 'include' }), ct = String(rs.headers.get('content-type') || ''), buf = await rs.arrayBuffer(), head = String.fromCharCode.apply(null, new Uint8Array(buf.slice(0, 5)));
         if (!/pdf/i.test(ct) && head !== '%PDF-') { var hd = parse(new TextDecoder().decode(buf)), src = (hd.querySelector('iframe[src],embed[src],object[data]') || {}); var su2 = src.getAttribute ? (src.getAttribute('src') || src.getAttribute('data')) : '';
           if (!su2) { errs.push(x.name + ': not a PDF'); continue; } rs = await fetch(new URL(su2, x.u).href, { credentials: 'include' }); ct = String(rs.headers.get('content-type') || ''); buf = await rs.arrayBuffer(); }
         var mime = /image\/(jpeg|png)/i.test(ct) ? ct.match(/image\/(jpeg|png)/i)[0].toLowerCase() : 'application/pdf';
-        var rr = await call({ action: 'rd25KRcDoc', ack: x.ack, kind: x.kind, no: x.no, name: x.name, file: { mime: mime, b64: b64(buf) } }); if (rr && (rr.kept || rr.have || rr.ok)) dn++; if (rr && rr.read) dr++; }
+        var rr = await call({ action: 'rd25KRcDoc', ack: x.ack, kind: x.kind, no: x.no, name: x.name, file: { mime: mime, b64: b64(buf) } }); if (rr && (rr.kept || rr.have || rr.ok)) dn++; if (rr && rr.read) dr++; lim = rr && rr.limit ? lim + 1 : 0; }
       catch (e) { errs.push(x.name + ': ' + e.message); } }
     /* 5. the self-check against the dashboard */
     var gaps = []; if (want.pend != null && want.pend !== nY) gaps.push('RCCMS dashboard shows ' + want.pend + ' pending, Daftr read ' + nY);
     gaps.forEach(function (g) { errs.push(g); }); var ok = !gaps.length && !errs.length;
     var line = order.length + ' cases read: ' + nY + ' pending, ' + nD + ' disposed, ' + order.filter(function (a) { return cases[a].status === 'R'; }).length + ' dismissed' + (order.filter(function (a) { return cases[a].status === 'N'; }).length ? ', ' + order.filter(function (a) { return cases[a].status === 'N'; }).length + ' pending for approval' : '') + '.\n' +
-      todo.length + ' read in full now' + (made ? ', ' + made + ' new in Court cases' : '') + '.' + (dn ? '\nDocuments: ' + dn + ' kept, ' + dr + ' read for the briefs' + (docs.length > cap ? ', ' + (docs.length - cap) + ' more next time' : '') + '.' : '') + (errs.length ? '\n' + errs.length + ' could not be read: listed in Daftr.' : '');
+      todo.length + ' read in full now' + (made ? ', ' + made + ' new in Court cases' : '') + '.' + (dn ? '\nDocuments: ' + dn + ' kept, ' + dr + ' read for the briefs' + (docs.length > di ? ', ' + (docs.length - di) + ' more next time' : '') + '.' : '') + (errs.length ? '\n' + errs.length + ' could not be read: listed in Daftr.' : '');
     await finish(ok ? 'OK' : 'MISMATCH', order.length, { check: { listed: want.pend, read: nY, disposed: nD, docs: dn }, yours: yours }, (ok ? 'Read OK' : 'Mismatch') + ': sent to Daftr at ' + atHm(), line, ok ? 'ok' : 'warn');
   }
 
@@ -523,4 +525,4 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
     }
   }
 };
-window.__daftrRdVer = "2.7.10";
+window.__daftrRdVer = "2.7.13";

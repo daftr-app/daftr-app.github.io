@@ -569,7 +569,7 @@ function daftrPanel(T) {
   }
   var lastCert = function (D) { var x = ((D && D.rmk) || []).slice().reverse().find(function (y) { return y.cinc || y.cname; }); return x ? { inc: x.cinc, name: x.cname, father: x.cfather } : {}; };
   function chkBody(app, D, c) { c = c || {}; var lc = lastCert(D); return { app_no: app, rmk: D.rmk.map(function (x) { return { i: x.i, stage: x.stage, who: x.who, at: x.at, text: x.text, inc: x.inc }; }), claimed: D.app.inc || '', app_name: D.app.name || '', app_father: D.app.father || '',
-    cert_inc: c.inc || lc.inc || '', cert_name: c.name || lc.name || '', cert_father: c.father || lc.father || '', dg: D.dg || null }; }
+    cert_inc: c.inc || lc.inc || '', cert_name: c.name || lc.name || '', cert_father: c.father || lc.father || '', dg: D.dg || null, cl: (D.app && D.app.cl) || '', cat: (D.app && D.app.cat) || '' }; }
   function certNow() { var n = byLabel(/^Name of Applicant/i, 'input'), i = byLabel(/^Annual Income\s*\(\s*in\s*(₹|rs)/i, 'input'), f = byLabel(/^Parentage/i, 'input');
     return { name: n ? String(n.el.value || '').trim() : '', inc: i ? digits(i.el.value) : null, father: f ? String(f.el.value || '').trim() : '', elN: n && n.el, elI: i && i.el, elF: f && f.el }; }
   function prevRemarks() { return F && F._rd ? F._rd.rmk.filter(function (x) { return x.text && x.text.length > 30; }) : []; }
@@ -599,6 +599,7 @@ function daftrPanel(T) {
     if (s && s.mine === false && s.holder && part !== 'teh') H.push('<div class="n b">Daftr\'s last reading shows this file with ' + esc(s.holder) + '.</div>');
     H.push(delayPart());
     H.push(routePart());
+    H.push(pbPart());
     if (part === 'ph') H.push(phPart());
     if (part !== 'ph') H.push(figPart());
     H.push(seenPart());
@@ -612,7 +613,7 @@ function daftrPanel(T) {
     on('#mf', function () { T.open ? T.open('pnl27', { tab: 'mine' }) : null; });
     on('#od', function () { T.open('c25f', { app: APP }); });
     on('#hd', function () { tog(false); });
-    wirePh(); wireDr(); wireDec();
+    wirePh(); wireDr(); wireDec(); wirePb();
     if (!render.once && (fl.length || part === 'ph' || part === 'teh')) { render.once = 1; tog(true); }
   }
   var short = function (s) { return /patwari/i.test(s) ? 'Patwari' : /girdawar/i.test(s) ? 'Girdawar' : /naib/i.test(s) ? 'NT' : /dealing|bcg/i.test(s) ? 'BCG' : /tehsildar|issuing/i.test(s) ? 'Tehsildar' : 'earlier stage'; };
@@ -666,6 +667,102 @@ function daftrPanel(T) {
     return '<div class="sec"><h4>Daftr scrutiny</h4>' +
       (n ? '<div class="n a">' + n + (n === 1 ? ' flag' : ' flags') + ' above. If you issue, Daftr notes it as "Issue anyway". Only files with no flags, or issued anyway, count as cleared for the Pool for Bulk Issuance.</div>' : '<div class="n g">No flags in the reports and the application.</div>') +
       (sc ? '<div class="hi">Your last choice in Daftr: ' + esc({ Y: 'Issue (no flags)', X: 'Issue anyway', N: 'Revert or reject', W: 'Waiting (flags)' }[sc.ok] || sc.ok) + ', ' + esc(String(sc.at).slice(0, 16)) + '.</div>' : '') + '</div>'; }
+
+  /* ---------- 29.4 the certificate brain (plan step 3, FROZEN 21 Dec 2026): this file's playbook, made from the office's own
+   * proformas; a checklist for each post; the remark written from what was ticked and from this file's own JanSugam history.
+   * Only reports with a done stage on this file are named (his rule, 21 Dec 2:46 AM). Daftr never presses Submit. ---------- */
+  var PBK = { app: '', s: {}, cl: '', o: '' };
+  function clNorm(s) { var t = String(s || ''), m = t.match(/\b([12])\s*\(\s*([ab])\s*\)/i) || t.match(/\b([12])\s*([ab])\b/i); if (m) return m[1] + '(' + m[2].toLowerCase() + ')';
+    m = t.match(/clause\s*[-:.]?\s*([1-7])\b/i) || t.match(/^\s*([3-7])\b/); return m ? m[1] : ''; }
+  function pbNow() { var P = F && F.pb; if (!P || P.rp) return null; if (PBK.app !== APP) PBK = { app: APP, s: {}, cl: '', o: '' };
+    var read = clNorm(clauseOf()), cl = read || PBK.cl || P.clause || '', C = (P.cls || []).filter(function (x) { return x.c === cl; })[0] || null;
+    var field = P.fcl ? (cl ? (P.fcl.indexOf(cl) >= 0 ? 'yes' : 'no') : 'clause') : P.field || '';
+    var items = (F.me.part === 'da' ? P.base || [] : []).concat(C ? C.papers : P.cls ? [] : P.papers || []).map(function (t) { return { k: 'p', t: t }; }).concat((C ? C.tests : P.cls ? [] : P.tests || []).map(function (t) { return { k: 't', t: t }; }));
+    items.forEach(function (x, i) { x.i = i; x.on = !!PBK.s[cl + '|' + x.t]; });
+    return { P: P, cl: cl, read: read, C: C, field: field, items: items }; }
+  /** the Patwari's and the NT's reports this file has, as done stages in its JanSugam history, with what each said */
+  function pbReps() { var Rt = route() || {}, D = F._rd || {}, L = [];
+    [['ph', 'Patwari', /patwari/i], ['nt', 'Naib Tehsildar', /naib/i]].forEach(function (w) { if (!Rt[w[0]]) return; var x = (D.rmk || []).filter(function (r) { return w[2].test(r.stage) && r.text; }).pop(),
+      h = (D.hist || []).filter(function (y) { return w[2].test(y.t) && y.p && !/^na$/i.test(String(y.p).trim()); }).pop();
+      L.push({ k: w[0], w: w[1], say: x ? sayOf(x.text) : '', at: String((h && h.p) || (x && x.at) || '').trim().split(/\s+/)[0] }); });
+    return L; }
+  function pbOpt(test) { return options().filter(function (o) { return test(o, lab(o.a) + ' ' + (o.t ? lab(o.t) : ''), o.t ? lab(o.t) : ''); })[0] || null; }
+  /** the buttons of each post: what the post usually does with a certificate file, found among this form's own options */
+  function pbActs(part, S) { var A = [], rp = pbReps(), has = function (k) { return rp.some(function (r) { return r.k === k; }); };
+    if (part === 'da') {
+      var up = pbOpt(function (o, l, t) { return o.kind === 'putup' && /issu|tehsildar|approv|sign/i.test(t || l) && !/edit/i.test(l); }) || pbOpt(function (o, l) { return o.kind === 'putup' && !/edit/i.test(l); });
+      var toPh = pbOpt(function (o, l, t) { return /patwari/i.test(t); }), ed = pbOpt(function (o, l) { return /edit/i.test(l); }), rj = pbOpt(function (o) { return o.kind === 'rej'; });
+      var known = !!(F && F._rd), fr = S.field === 'yes' || S.field === 'some', needRep = known && fr && !has('ph');
+      if ((needRep || (!known && fr)) && toPh) A.push(['ph', toPh, 'Send to the Patwari for report', needRep ? 's' : '']);
+      if (up) A.push(['putup', up, 'Put up to the Tehsildar', (needRep && S.field === 'yes') || (!known && fr) ? '' : 's']);
+      if (ed) A.push(['edit', ed, 'Return to the applicant for edits', '']);
+      if (rj) A.push(['rej', rj, 'Recommend rejection', 'rj']);
+    } else if (part === 'nt' || part === 'gq') {
+      var rc = pbOpt(function (o) { return o.kind === 'rec'; }), bk = pbOpt(function (o, l, t) { return /patwari/i.test(t); });
+      if (rc) A.push(['rec', rc, 'Recommend', 's']); if (bk && has('ph')) A.push(['phback', bk, 'Send back to the Patwari', '']);
+    }
+    return A; }
+  var PBV = { putup: 'ok', rec: 'ok', ph: 'report', edit: 'return', phback: 'return', rej: 'reject' };
+  function pbText(kind, S, other) {
+    var P = S.P, on = S.items.filter(function (x) { return x.on; }), off = S.items.filter(function (x) { return !x.on; }).map(function (x) { return x.t; });
+    if (other) off.push(other); var num = function (L) { return L.map(function (t, i) { return (i + 1) + '. ' + t; }).join('; '); };
+    var what = 'Application for ' + P.name + (S.cl ? ' under clause ' + S.cl + (S.C ? ' (' + S.C.l + ')' : '') : '') + ' scrutinised.';
+    var sp = on.filter(function (x) { return x.k === 'p'; }).map(function (x) { return x.t; }), st = on.filter(function (x) { return x.k === 't'; }).map(function (x) { return x.t; });
+    var seen = (sp.length ? 'Seen: ' + sp.join('; ') + '.' : '') + (st.length ? (sp.length ? ' ' : '') + 'Conditions met: ' + st.join('; ') + '.' : '');
+    /* his process, step 4: what the Patwari and the NT actually reported, from this file's own history and remarks */
+    var R = pbReps(), rep = R.length ? (R.length === 1 ? 'Report seen: ' : 'Reports seen: ') + R.map(function (r) { return 'the ' + r.w + (r.at ? ' (' + r.at + ')' : '') + (r.say ? ', ' + r.say.toLowerCase() : ''); }).join('; ') + '.' : '';
+    var inc = /^(INC|EWS|IDC|DEP|RAS)$/.test(P.code) && F._inc ? 'Annual income as reported: Rs ' + Number(F._inc).toLocaleString('en-IN') + '.' : '';
+    if (kind === 'putup') return [what, seen, rep, inc, 'Found eligible. Put up for issuance, please.'].filter(Boolean).join(' ');
+    if (kind === 'ph') return [what, seen, 'Sent to the Patwari for spot verification and report.'].filter(Boolean).join(' ');
+    if (kind === 'edit') return [what, 'The following deficiencies are noticed: ' + num(off) + '.', 'Returned to the applicant for removal of the deficiencies and resubmission.'].join(' ');
+    if (kind === 'rej') return [what, 'The applicant is not found eligible for the following reasons: ' + num(off) + '.', 'Rejection recommended.'].join(' ');
+    if (kind === 'rec') return [R.some(function (r) { return r.k === 'ph'; }) ? 'Report of the Patwari verified.' : what, seen, 'Recommended.'].filter(Boolean).join(' ');
+    return ['The report of the Patwari is deficient on the following: ' + num(off) + '.', 'Sent back to the Patwari to report afresh after spot verification.'].join(' '); }
+  function pbPart() { var S = pbNow(), part = F.me.part; if (!S) return ''; var P = S.P, H = [];
+    var head = esc(P.short || P.name) + (S.cl ? ', clause <span style="text-transform:none">' + esc(S.cl) + '</span>' : '');
+    if (P.cls && !S.read) H.push('<div class="n a">' + (S.cl ? 'Clause ' + esc(S.cl) + ' as kept in Daftr. ' : 'Daftr could not read the clause on this form. ') + 'Pick the clause in the application category:</div><div>' +
+      P.cls.map(function (c) { return '<button class="pc' + (c.c === S.cl ? ' s' : '') + '" data-pbc="' + esc(c.c) + '">' + esc(c.c) + '</button>'; }).join('') + '</div>');
+    else if (S.C) H.push('<div class="hi">Clause ' + esc(S.cl) + ': ' + esc(S.C.l) + '.</div>');
+    /* 29.5: until this file's history is read, no line says a report is missing and no button is offered (a slow phone
+     * showed "Send to the Patwari" for a moment on a file that had both reports) */
+    var reading = !F._rd && !F._rderr, rp = pbReps(), fl = reading ? 'n b">Reading this file\'s history on JanSugam: the reports and the usual steps show in a moment.' : !F._rd && /^(yes|some|clause)$/.test(S.field) ? 'n a">Daftr could not read this file\'s history: check the Patwari\'s and the NT\'s reports on the form yourself.' : S.field === 'yes' ? (rp.length ? 'n g">Field report on this file: ' + rp.map(function (r) { return esc(r.w) + (r.say ? ' (' + esc(r.say.toLowerCase()) + ')' : ''); }).join(', ') : 'n a">This file needs the Patwari\'s and the NT\'s report before it is put up.')
+      : S.field === 'no' ? 'n b">No field report' + (S.cl ? ' under this clause' : ' for this service in this office') + ': put up after checking the papers.' : S.field === 'some' ? 'n b">This office sends some of these to the Patwari: your call.' : S.field === 'clause' ? 'n b">The clause decides if the Patwari and the NT report on it.' : '';
+    if (part === 'ph') { if (!S.items.length) return ''; return '<div class="sec"><h4>What to verify: ' + head + '</h4><ul>' + S.items.map(function (x) { return '<li>' + esc(x.t) + '</li>'; }).join('') + '</ul><div class="hi">Report mein yeh sab dekh kar likhein.</div></div>'; }
+    if (part === 'teh') { var ck = F.ck, K = { ok: ['g', 'Clean'], flag: ['a', 'Look'], hold: ['r', 'On hold'], new: ['b', 'Not checked in Daftr yet'] }[ck ? ck.st : 'new'], da = (F.chk || []).filter(function (c) { return c.post === 'da'; })[0];
+      H.push('<div class="n ' + K[0] + '"><b>' + esc(K[1]) + '</b>' + (ck && ck.why && ck.why.length && ck.st !== 'new' ? ': ' + esc(ck.why.join('; ')) : '') + '</div>');
+      if (da) H.push('<div class="hi">The BCG ' + esc({ ok: 'put it up', 'return': 'returned it for edits', reject: 'recommended rejection', report: 'sent it for report' }[da.verdict] || 'checked it') + ', ' + esc(String(da.at || '').slice(0, 16)) + '. Ticked: ' + esc((da.seen || []).join('; ') || 'nothing') + '.' + ((da.miss || []).length ? ' Not ticked: ' + esc(da.miss.join('; ')) + '.' : '') + '</div>');
+      if (fl) H.push('<div class="' + fl + '</div>'); if (P.why && !P.fcl) H.push('<div class="hi">' + esc(P.why) + '</div>');
+      return '<div class="sec"><h4>Daftr check: ' + head + '</h4>' + H.join('') + '</div>'; }
+    if (['da', 'nt', 'gq'].indexOf(part) < 0) return '';
+    var A = reading ? [] : pbActs(part, S); if (fl) H.push('<div class="' + fl + '</div>'); if (P.why && !P.fcl) H.push('<div class="hi">' + esc(P.why) + '</div>');
+    if (S.items.length) H.push('<div class="hi">Tick what you saw and checked. Leave unticked what is missing.</div>' + S.items.map(function (x) { return '<label class="rs"><input type="checkbox" data-pbi="' + x.i + '"' + (x.on ? ' checked' : '') + '> ' + esc(x.t) + '</label>'; }).join(''));
+    H.push('<label class="rs">Anything else: <input type="text" id="pbo" value="' + esc(PBK.o) + '" placeholder="optional, goes in the remark"></label>');
+    if (!reading) H.push(A.length ? A.map(function (a, i) { return '<button class="dc ' + a[3] + '" data-pbg="' + i + '">' + esc(a[2]) + '</button>'; }).join('') + '<div class="hi">A tap ticks it on the form and writes the remark from your ticks. You check, then press Submit yourself.</div>'
+      : '<div class="hi">This form has no option for the usual steps. Use Your decision below.</div>');
+    if ((P.refs || []).length) H.push('<div class="hi">Rules: ' + esc(P.refs.join('; ')) + '.</div>');
+    return '<div class="sec"><h4>Daftr checklist: ' + head + '</h4>' + H.join('') + '</div>'; }
+  /* Revenue Plus: what to check, ticked into the remark as checked and not found */
+  function rpPbPart() { var P = F && F.pb; if (!P || !P.rp) return ''; var L = (P.own || []).concat(P.items || []); if (!L.length) return ''; if (PBK.app !== APP) PBK = { app: APP, s: {}, cl: '', o: '' };
+    return '<div class="sec"><h4>What to check: ' + esc(P.short) + '</h4>' + L.map(function (t, i) { return '<label class="rs"><input type="checkbox" data-rpi="' + i + '"' + (PBK.s['|' + t] ? ' checked' : '') + '> ' + esc(t) + '</label>'; }).join('') +
+      '<button id="rpw">Write the checks in the remark</button><div class="hi">Ticked go in as checked, unticked as not found. You check, then press Submit yourself. Jaanch kar khud Submit dabaayein.</div></div>'; }
+  function wireRp() { var P = F && F.pb; if (!P || !P.rp) return; var L = (P.own || []).concat(P.items || []);
+    [].forEach.call(R.querySelectorAll('[data-rpi]'), function (c) { c.addEventListener('change', function () { PBK.s['|' + L[Number(c.getAttribute('data-rpi'))]] = c.checked; }); });
+    on('#rpw', function () { var on1 = L.filter(function (t) { return PBK.s['|' + t]; }), off = L.filter(function (t) { return !PBK.s['|' + t]; }); if (!on1.length) return note('a', 'Tick what you checked first.');
+      var el = remarkBox(F.me.part); if (!el) return note('a', 'No remark box found on this page.'); var had = String(el.value || '').trim();
+      putIn(el, 'Checked: ' + on1.join('; ') + '.' + (off.length ? ' Not found: ' + off.join('; ') + '.' : '')); if (had) note('b', 'What was typed there before was replaced.'); tog(false); }); }
+  function wirePb() { var S = pbNow(); if (!S) return;
+    [].forEach.call(R.querySelectorAll('[data-pbi]'), function (c) { c.addEventListener('change', function () { var x = S.items[Number(c.getAttribute('data-pbi'))]; if (x) PBK.s[S.cl + '|' + x.t] = c.checked; }); });
+    var o = R.getElementById('pbo'); if (o) o.addEventListener('input', function () { PBK.o = o.value; });
+    on('[data-pbc]', function (b) { PBK.cl = b.getAttribute('data-pbc'); render(); });
+    on('[data-pbg]', function (b) { var S2 = pbNow(), a = pbActs(F.me.part, S2)[Number(b.getAttribute('data-pbg'))]; if (!a) return; var kind = a[0], other = String(PBK.o || '').trim();
+      if (S2.P.cls && !S2.cl) return note('a', 'Pick the clause first.');
+      var off = S2.items.filter(function (x) { return !x.on; }), onn = S2.items.filter(function (x) { return x.on; });
+      if (PBV[kind] === 'ok' && S2.items.length && !onn.length) return note('a', 'Tick what you saw and checked first.');
+      if (PBV[kind] !== 'ok' && kind !== 'ph' && !off.length && !other) return note('a', 'Untick what is missing, or write it in Anything else, first.');
+      var text = pbText(kind, S2, other);
+      busy(b, 'Filling', async function () { await decide(a[1], text);
+        try { await T.srv('chk29', { app_no: APP, clause: S2.cl, seen: onn.filter(function (x) { return x.k === 'p'; }).map(function (x) { return x.t; }), tests: onn.filter(function (x) { return x.k === 't'; }).map(function (x) { return x.t; }),
+          miss: off.map(function (x) { return x.t; }).concat(other && PBV[kind] !== 'ok' ? [other] : []), verdict: PBV[kind], text: text }); } catch (e) {} }); }); }
 
   /* the remarks so far (his ask 19 Dec 3:08 PM): every stage's remark, as the portal shows it */
   function seenPart() { var D = F._rd; if (!D) return '';
@@ -861,7 +958,7 @@ function daftrPanel(T) {
     var bad = c ? c.apps.filter(function (x) { return !x.ok; }) : [];
     bar(BAPPS.length + ' applications on one form', c ? (bad.length ? bad.length + ' not cleared in Daftr: take them off before you Submit' : 'All ' + BAPPS.length + ' cleared in Daftr') : 'One remark for all of them', c ? [chip(bad.length ? bad.length + ' not cleared' : 'All clear', bad.length ? '' : 'g')] : []);
     bad.forEach(function (x) { var el = findApp(x.app); if (el) mark(el, RED); });
-    var H = [(c ? (bad.length ? '<div class="n r">' + bad.length + ' of ' + BAPPS.length + ' not cleared:</div><ul>' + bad.map(function (x) { return '<li><b>' + esc(x.app) + '</b>: ' + esc(x.why) + '</li>'; }).join('') + '</ul>' : '<div class="n g">All ' + BAPPS.length + ' are files you cleared in Daftr.</div>') : ''), decPart(), drPart()];
+    var H = [(c ? (bad.length ? '<div class="n r">' + bad.length + ' of ' + BAPPS.length + ' not cleared:</div><ul>' + bad.map(function (x) { return '<li><b>' + esc(x.app) + '</b>: ' + esc(x.why) + '</li>'; }).join('') + '</ul>' : '<div class="n g">All ' + BAPPS.length + ' are clean in Daftr: checked by the BCG or cleared by you.</div>') : ''), decPart(), drPart()];
     sheet(H.join('')); wireDec(); wireDr(); tog(true); }
   /* ---------- the bulk signing page (board 23): every application on it against the files he cleared ---------- */
   async function bulk() {
@@ -871,7 +968,7 @@ function daftrPanel(T) {
     var bad = r.apps.filter(function (x) { return !x.ok; }), all = r.apps.length;
     bar(bad.length ? r.ok + ' of ' + all + ' match your scrutinised list' : all + ' of ' + all + ' scrutinised. Sign.', bad.length ? bad.length + ' not cleared in Daftr: take ' + (bad.length === 1 ? 'it' : 'them') + ' out of the pool before you sign' : 'Nothing is signed until you tap Sign on JanSugam.', [chip(bad.length ? bad.length + ' not cleared' : 'All match', bad.length ? '' : 'g')]);
     bad.forEach(function (x) { var el = findApp(x.app); if (el) mark(el, RED); });
-    sheet('<div class="sec">' + (bad.length ? '<div class="n r">' + bad.length + ' of ' + all + ' not cleared:</div><ul>' + bad.map(function (x) { return '<li><b>' + esc(x.app) + '</b>: ' + esc(x.why) + ' <button data-go="' + esc(x.app) + '">Show</button></li>'; }).join('') + '</ul>' : '<div class="n g">All ' + all + ' are files you cleared in Daftr.</div>') +
+    sheet('<div class="sec">' + (bad.length ? '<div class="n r">' + bad.length + ' of ' + all + ' not cleared:</div><ul>' + bad.map(function (x) { return '<li><b>' + esc(x.app) + '</b>: ' + esc(x.why) + ' <button data-go="' + esc(x.app) + '">Show</button></li>'; }).join('') + '</ul>' : '<div class="n g">All ' + all + ' are clean in Daftr: checked by the BCG or cleared by you.</div>') +
       '<div class="hi">Bulk signing signs every file on this page in one go. Daftr checks the page against the files you cleared, one by one, before you sign.</div></div>');
     on('[data-go]', function (b) { var el = findApp(b.getAttribute('data-go')); if (el) { try { el.scrollIntoView({ block: 'center' }); } catch (e) {} } tog(false); });
     if (bad.length) tog(true);
@@ -889,17 +986,39 @@ function daftrPanel(T) {
     try { F = await T.srv('file', { portal: 'rp', app_no: APP, task: document.title, log: 1 }); } catch (e) { bar(APP, e.message); return; }
     drawBar(); var H = [];
     if (fard && typeof window.__daftrFillRP === 'function') H.push('<div class="sec"><h4>Numbers from the Fard</h4><div class="hi">Khewat, khata and khasra, copied from the application, never typed again. Fard ke number apne aap.</div><button class="s" id="fd">Copy the numbers</button></div>');
-    H.push(drPart()); H.push('<div class="sec"><button id="mf">My files</button><button id="hd">Hide</button></div>'); sheet(H.join(''));
+    H.push(rpPbPart()); H.push(drPart()); H.push('<div class="sec"><button id="mf">My files</button><button id="hd">Hide</button></div>'); sheet(H.join('')); wireRp();
     on('#fd', function () { if (typeof window.__daftrFillRP !== 'function') return note('a', 'Update the Daftr app.'); var r = window.__daftrFillRP(); note(r.ok ? 'g' : 'a', r.ok ? r.did.join('. ') + '.' + (r.you.length ? ' Yours to choose: ' + r.you.join(', ') + '.' : '') : r.why); });
     on('#mf', function () { T.open && T.open('pnl27', { tab: 'mine' }); }); on('#hd', function () { tog(false); }); wireDr();
   }
+  /* 29.5 the reply goes only into the form of its own appeal. On 19 Dec 2026 two approved replies went to other appeals:
+   * the page showed several appeal nos. and the first draft found was offered. Now the appeal is the one named by the
+   * box around the reply field; when Daftr cannot tell, it asks; a reply with a fault is never filled. */
   async function aasForm() {
-    fmap(); var nos = (txt(document.body).match(/\b[A-Z]{2,}[A-Z0-9]*[\/-][A-Z0-9\/-]*\d{3,}\b/g) || []).filter(function (x, i, A) { return A.indexOf(x) === i; }).slice(0, 30); if (!nos.length) return;
+    fmap(); var N = function (s) { return String(s || '').toUpperCase().replace(/\s+/g, ''); };
+    /* the words of a box, each table cell apart (textContent runs cells together), never a reply box's own text */
+    var words = function (n) { if (!n) return ''; var w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT), out = []; while (w.nextNode()) { var p = w.currentNode.parentNode; if (p && /^(TEXTAREA|SCRIPT|STYLE)$/.test(p.nodeName)) continue; out.push(w.currentNode.nodeValue); } return out.join(' ').replace(/\s+/g, ' ').trim(); };
+    var apIn = function (el) { return words(el).match(/\bAAS\d*\s*\/\s*\d{3,}\b/gi) || []; }, uniq = function (A) { return A.filter(function (x, i, Z) { return Z.indexOf(x) === i; }); };
+    var nos = uniq(words(document.body).match(/\b[A-Z]{2,}[A-Z0-9]*[\/-][A-Z0-9\/-]*\d{3,}\b/g) || []).slice(0, 30); if (!nos.length) return;
     var r; try { r = await T.srv('aas', { nos: nos }); } catch (e) { return; } var L = (r.replies || []); if (!L.length) return;
-    var x = L[0]; bar('Reply to appeal ' + x.appeal, x.ok ? 'Drafted by ' + (x.by || 'the BCG') + ', approved by the Tehsildar' : 'Draft not approved yet', [chip(x.ok ? 'Approved' : 'Not approved', x.ok ? 'g' : 'a')]);
-    sheet('<div class="sec"><h4>Reply from Daftr</h4><div class="dr on"><div>' + esc(x.text) + '</div></div>' + (x.ok ? '<button class="s" id="fr">Fill from Daftr</button>' : '<div class="n a">The Tehsildar approves the reply in Daftr first: Online certificates, Auto appeals.</div>') +
+    var box = remarkBox(''), mine = '', el = box;
+    while (el && el !== document.body) { var A = uniq(apIn(el).map(N)); if (A.length === 1) { mine = A[0]; break; } if (A.length > 1) break; el = el.parentElement; }
+    if (!mine) { var P = uniq(apIn(document.body).map(N)); if (P.length === 1) mine = P[0]; }
+    if (mine) { var x = L.find(function (y) { return N(y.appeal) === mine; });
+      if (!x) { bar('Appeal ' + mine, 'No reply for this appeal in Daftr yet', [chip('No reply', 'a')]); sheet('<div class="sec"><div class="n a">Daftr has no reply for this appeal yet. The BCG drafts it in Daftr (Auto Appeals) and the Tehsildar approves it.</div><button id="hd">Hide</button></div>'); on('#hd', function () { tog(false); }); return; }
+      return aasOne(x, box); }
+    /* the form does not say which appeal: ask, showing each appeal no. to match with the form */
+    bar('Reply to an auto appeal', 'Which appeal is this form for?', [chip(L.length + ' in Daftr', 'a')]);
+    sheet('<div class="sec"><h4>Which appeal is this form for?</h4><div class="hi">Match the appeal no. shown on the form. Daftr fills only that appeal\'s reply.</div>' +
+      L.map(function (y, i) { return '<button data-ap="' + i + '">' + esc(y.appeal + (y.ref ? ' · ' + y.ref : '')) + '</button>'; }).join('') + '<button id="hd">Hide</button></div>');
+    on('[data-ap]', function (b) { aasOne(L[Number(b.getAttribute('data-ap'))], box); }); on('#hd', function () { tog(false); });
+  }
+  function aasOne(x, box) {
+    var bad = x.bad || [], ok = x.ok && !bad.length;
+    bar('Reply to appeal ' + x.appeal, ok ? 'Drafted by ' + (x.by || 'the BCG') + ', approved by the Tehsildar' : bad.length ? 'This reply has a fault: not filled' : 'Draft not approved yet', [chip(ok ? 'Approved' : bad.length ? 'Fault' : 'Not approved', ok ? 'g' : 'a')]);
+    sheet('<div class="sec"><h4>Reply for Appeal No. ' + esc(x.appeal) + '</h4><div class="hi">Application ' + esc(x.ref || '') + '. Check the form shows the same appeal no.</div><div class="dr on"><div>' + esc(x.text) + '</div></div>' +
+      (bad.length ? '<div class="n r">' + esc(bad.join(' ')) + ' Correct it in Daftr (Auto Appeals) and approve it again.</div>' : ok ? '<button class="s" id="fr">Fill from Daftr</button>' : '<div class="n a">The Tehsildar approves the reply in Daftr first: Auto Appeals.</div>') +
       '<button id="hd">Hide</button><div class="hi">Daftr types it into the reply box. You press Submit.</div></div>');
-    on('#fr', function () { var el = remarkBox(''); if (!putIn(el, x.text)) note('a', 'No reply box found on this page.'); else tog(false); }); on('#hd', function () { tog(false); });
+    on('#fr', function () { var el = box || remarkBox(''); if (!putIn(el, x.text)) note('a', 'No reply box found on this page.'); else { bar('Filled: Appeal No. ' + x.appeal, 'Check the appeal no. on the form, then press Submit.', [chip('Filled', 'g')]); tog(false); } }); on('#hd', function () { tog(false); });
   }
   async function rcForm() {
     fmap(); var nos = (txt(document.body).match(/\b(?:[A-Z]{2,5}\/\d{1,6}\/\d{4}|RD\d{8,})\b/g) || []).filter(function (x, i, A) { return A.indexOf(x) === i; }).slice(0, 30); if (!nos.length) return;
@@ -927,7 +1046,7 @@ function daftrPanel(T) {
     if (k === 'REGISTER') return rcReg(t); if (k === 'DISPOSE') return rcDispose(t);
     if (k === 'DIARY' || k === 'POSTPONE') { r = rcPick(nm('DDL_HDate'), k === 'DIARY' ? f.date : f.old); if (r === 2) { SS.set('daftrRcGo', { tk: t.tk, t: Date.now() }); return { wait: 1 }; } if (r === -1) you.push('date ' + (k === 'DIARY' ? f.date : f.old) + ' is not in the list'); else if (r) did.push('Date');
       if (caseRow(f.case)) you.push('tap Select on the row of ' + f.case + ' if the form is not open yet');
-      if (k === 'DIARY') { var el = remarkBox('') || nm('remarks') || document.querySelector('textarea:not([readonly])'); if (el && t.text && el.value !== t.text) { putIn(el, t.text); did.push('Proceedings'); }
+      if (k === 'DIARY') { var el = remarkBox('') || nm('remarks') || document.querySelector('textarea:not([readonly])'); if (el && t.text && el.value !== t.text) { putIn(el, t.text); did.push('Proceedings'); } else if (!t.text) you.push('write the proceedings, the next hearing date and the stage from the signed order sheet');
         var nd = byLabel(/next\s*(hearing)?\s*date/i, 'input'); nd = nd ? nd.el : nm('NHdate') || nm('Next_HDate') || nm('txt_nexthearingdate'); if (put(nd, f.next, 1)) did.push('Next date');
         var st = byLabel(/stage|purpose/i, ''); if (st && st.el.tagName === 'SELECT' && f.stage && rcPick(st.el, f.stage) > 0) did.push('Stage'); }
       else { if (put(nm('NHdate'), f.next, 1)) did.push('New date'); var rm = nm('remarks'); if (rm && f.why && rm.value !== f.why) { putIn(rm, f.why); did.push('Remarks'); } } }
