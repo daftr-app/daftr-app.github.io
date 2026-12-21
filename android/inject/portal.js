@@ -346,6 +346,8 @@ function daftrPanel(T) {
   'use strict';
   if (!T || window.__daftrPnl || window !== window.top) return; window.__daftrPnl = 1;
   var HOST = location.hostname, PORTAL = { 'jansugam.jk.gov.in': 'js', 'revenue.jk.gov.in': 'rp', 'aas.jk.gov.in': 'aas', 'rccms.jk.gov.in': 'rc' }[HOST] || '';
+  /* 29.8.2 (21 Dec 2026): JanSugam's page on the phone has some boxes (the task box) with a name but no id: found by id, else by name */
+  var byIN = function (doc, k) { return doc.getElementById(k) || doc.querySelector('[name="' + k + '"]'); }, svcSel = function (doc) { return doc.getElementById('serviceList') || doc.querySelector('select[name="spdv_service_name"]'); };
   if (!PORTAL) return;
   var PNAME = { js: 'JanSugam', rp: 'Revenue Plus', aas: 'Auto Appeals', rc: 'RCCMS' }[PORTAL];
   var NAVY = '#0F2A4A', SAFF = '#E9B872', GREEN = '#15803D', AMBER = '#B45309', RED = '#B91C1C';
@@ -438,7 +440,7 @@ function daftrPanel(T) {
       /* 27.0.2 JanSugam's bulk action: one form for the files ticked on the Inbox list */
       if (acts && (String(bi && bi.value || '').indexOf(',') > 0 || (refs.length > 1 && !String((document.querySelector('[name=applRefNo]') || {}).value || '').trim()))) return 'bform';
       if (document.querySelector('[name=applRefNo]') && (document.getElementById('OfficialForm') || document.querySelector('textarea[data-type=remarks]'))) return 'form';
-      if (document.querySelector('input[name=approvedApplication]') && document.getElementById('taskIdBox')) return 'ilist';
+      if (document.querySelector('input[name=approvedApplication]') && byIN(document, 'taskIdBox')) return 'ilist';
       if (refs.length > 1 && (/dscList|esign|document generation|bulk/i.test(document.title + ' ' + txt(document.querySelector('h1,h2,h3,h4,.shaded_div')) ) || document.querySelector('[name=clientrequestURL]'))) return 'bulk';
       if (/officialFieldView|viewCitizenApplication/i.test(location.pathname) && refs.length >= 1) return 'view';
       if (document.querySelector('input[type=password]')) return 'login';
@@ -463,7 +465,7 @@ function daftrPanel(T) {
    * address from its own hidden tokens. sno 1 is the application form; any other a stage's page. Built here the same way. */
   var SDRE = /showSubmittedDetails\(\s*'?([^,'"]*)'?\s*,\s*'?(\d+)'?\s*,\s*'?([^,'"]*)'?\s*,\s*'?([^,'"]*)'?\s*,\s*'([^']*)'/;
   function sdTok(doc, id) { var e = doc.getElementById(id), m = e && String(e.value || '').match(/OWASP_CSRFTOKEN=([^&\s]+)/); return m ? m[1] : tok(); }
-  function sdLink(doc, m) { var lt = String((doc.getElementById('loggedTaskId') || {}).value || ''), tk = String(m[5]).split('=')[0];
+  function sdLink(doc, m) { var lt = String((byIN(doc, 'loggedTaskId') || {}).value || ''), tk = String(m[5]).split('=')[0];
     return m[2] === '1' ? { u: 'viewCitizenApplication.do', p: [['token', tk], ['paymentDataFlag', 'Y'], ['backBtnFlag', 'N'], ['serviceLinkFlag', 'Y'], ['OWASP_CSRFTOKEN', sdTok(doc, 'showSubmittedDetailsTokenSno')], ['loggedTaskId', lt]] }
       : { u: 'officialFieldView.do', p: [['token', tk], ['spdiApplCurrentProcessId', m[1]], ['spdiServiceId', m[4]], ['OWASP_CSRFTOKEN', sdTok(doc, 'showSubmittedDetailsToken')], ['loggedTaskId', lt]] }; }
   var sdOf = function (el) { var a = el && el.querySelector && (el.matches && el.matches('[onclick*="showSubmittedDetails"]') ? el : el.querySelector('[onclick*="showSubmittedDetails"]')); return a ? String(a.getAttribute('onclick') || '').match(SDRE) : null; };
@@ -478,8 +480,18 @@ function daftrPanel(T) {
         H.push({ t: txt(c[0]), u: txt(c[1]).replace(/\s*designation\s*:.*$/i, ''), r: na(txt(c[2])), p: na(txt(c[3])), a: txt(c[4]), go: go }); }); });
     return { hist: H, cit: cit };
   }
-  function pairsOf(doc) { var o = {}; [].forEach.call(doc.querySelectorAll('.trow'), function (r) { var l = r.querySelector('label.lbl'), c = r.querySelector('.cont'); if (!l || !c) return; var k = txt(l).replace(/[:*]/g, '').trim(), v = txt(c); if (k && v && !(k in o)) o[k] = v; });
-    [].forEach.call(doc.querySelectorAll('tr'), function (tr) { var c = tr.querySelectorAll('td,th'); if (c.length === 2 || c.length === 4) for (var i = 0; i + 1 < c.length; i += 2) { var k = txt(c[i]).replace(/[:*]/g, '').trim(), v = txt(c[i + 1]); if (k && v && !(k in o)) o[k] = v; } }); return o; }
+  /* the label and value pairs of a JanSugam page. 29.8.2 (his fault 21 Dec 2026, 12:24 PM: "Daftr could not read the clause" on a form that
+   * says "Clause 1(b)"): the application form is <div class="trow"><div class="tdata">Label :</div><div class="tdata">Value</div></div>,
+   * which this read missed (Daftr reader reads it right); since 21 Dec 6:22 AM no clause, name or income came from the application. */
+  function pairsOf(doc) { var o = {}, put = function (k, v) { k = String(k || '').replace(/[:*]/g, '').replace(/\s+/g, ' ').trim(); v = String(v || '').trim(); if (k && v && k.length < 120 && !(k in o)) o[k] = v; };
+    [].forEach.call(doc.querySelectorAll('.trow'), function (r) { var l = r.querySelector('label.lbl'), c = r.querySelector('.cont'); if (l && c) { put(txt(l), txt(c)); return; }
+      var T = r.querySelectorAll('.tdata'); for (var i = 0; i + 1 < T.length; i += 2) put(txt(T[i]), txt(T[i + 1])); });
+    [].forEach.call(doc.querySelectorAll('tr'), function (tr) { var c = tr.querySelectorAll('td,th'); if (c.length === 2 || c.length === 4) for (var i = 0; i + 1 < c.length; i += 2) put(txt(c[i]), txt(c[i + 1])); });
+    /* any other "Label :" box with its value in the next box */
+    [].forEach.call(doc.querySelectorAll('label,.lbl,.label,dt'), function (l) { var t = txt(l); if (l.tagName !== 'DT' && !/:\s*\*?\s*$/.test(t)) return; var n = l.nextElementSibling; if (n && !n.querySelector('label,.lbl,.tdata,.trow')) put(t, txt(n)); });
+    return o; }
+  /** the clause from any text that shows "Application Category : Clause 1(b)" (the form, the page, a remark) */
+  function clauseIn(t) { var m = String(t || '').replace(/\s+/g, ' ').match(/application category\s*:?\s*\*?\s*([^:]{1,26})/i); return m && clNorm(m[1]) ? m[1].trim() : ''; }
   var pick = function (o, re, no) { var K = Object.keys(o); for (var i = 0; i < K.length; i++) if (re.test(K[i]) && !(no && no.test(K[i])) && !/^(mr|mrs|ms|miss|shri|smt|kumari|late)\.?$|^(son|daughter|wife|husband|widow|w\/o|s\/o|d\/o)( of)?( late)?\.?$/i.test(String(o[K[i]]).trim())) return o[K[i]]; return ''; };
   /** a stage page's remark: its "Remarks" or "... Report" box, else any box named remark, report, observation or finding */
   var rmkOf = function (o) { return pick(o, /^(remarks?|.*\breport)$/i, /upload|details|additional/i) || pick(o, /remark|report|observation|finding|comment/i, /upload|details|additional|pdf|image|format|select/i); };
@@ -504,7 +516,11 @@ function daftrPanel(T) {
       try { var o = pairsOf(parse(await post(x.go.u, x.go.p))), t = rmkOf(o); dg.pages++; if (t) dg.texts++; else if (!dg.keys) dg.keys = Object.keys(o).slice(0, 12).join('|').slice(0, 200);
         rm.push({ i: i, stage: x.t, who: x.u, at: x.p, act: x.a, text: t, inc: rsOf(t), fig: figOf(o, t), cname: pick(o, /^name of applicant/i), cfather: pick(o, /^parentage/i), cinc: digits(pick(o, /^annual income\s*\(\s*in\s*(₹|rs)/i)) }); } catch (e) { dg.err = String(e && e.message || e).slice(0, 80); }
       await sleep(120); }
-    if (h.cit) { try { var c = pairsOf(parse(await post(h.cit.u, h.cit.p))); app0 = figOf(c, ''); app0.name = pick(c, /name of (the )?applicant/i, /father|parent|spouse|person upon|salutation/i); app0.father = pick(c, /parentage|father|husband|spouse/i, /mother|salutation/i); app0.inc = digits(pick(c, /annual income/i, /words/i)); dg.app = app0.name ? 1 : 0; } catch (e) { dg.cerr = String(e && e.message || e).slice(0, 80); } }
+    if (h.cit) { try { var cd = parse(await post(h.cit.u, h.cit.p)), c = pairsOf(cd); app0 = figOf(c, ''); app0.name = pick(c, /name of (the )?applicant/i, /father|parent|spouse|person upon|salutation/i); app0.father = pick(c, /parentage|father|husband|spouse/i, /mother|salutation/i); app0.inc = digits(pick(c, /annual income/i, /words/i)); dg.app = app0.name ? 1 : 0;
+      if (!app0.cl) app0.cl = clauseIn(txt(cd.body || cd.documentElement)); dg.pairs = Object.keys(c).length; } catch (e) { dg.cerr = String(e && e.message || e).slice(0, 80); } }
+    /* 29.8.2 the clause, if the application form did not give it: this page, then the remarks of the stages */
+    if (!app0.cl) { app0.cl = clauseIn(txt(document.body)); if (!app0.cl) rm.some(function (x) { var m = String(x.text || '').match(/\bclause\s*[-:.]?\s*([1-7]\s*(?:\(\s*[ab]\s*\))?)/i); if (m && clNorm(m[1])) { app0.cl = m[1]; return true; } return false; }); if (app0.cl) dg.clsrc = 1; }
+    dg.cl = app0.cl ? 1 : 0;
     var d = { hist: h.hist.map(function (x) { return { t: x.t, u: x.u, r: x.r, p: x.p, a: x.a }; }), rmk: rm, app: app0, dg: dg }; SS.set('daftrRd2:' + app, { t: Date.now(), d: d }); return d;
   }
 
@@ -523,6 +539,8 @@ function daftrPanel(T) {
     if (!L.length) return 'Application and documents seen';
     return (L.length === 1 ? 'Report of the ' + L[0] : 'Reports of the ' + L.slice(0, -1).join(', ') + ' and ' + L[L.length - 1]) + ' seen'; }
   var clauseOf = function () { var a = F && F._rd && F._rd.app; return a && a.cl ? String(a.cl).trim() : ''; };
+  /** 29.8.2 (his fault 21 Dec 2026): the clause read from the application, else the one picked on the panel, else the one kept in Daftr; the remark uses it */
+  var clauseNow = function () { var S = null; try { S = pbNow(); } catch (e) {} return (S && S.cl) || clauseOf(); };
   var ROUTEW = function (t) { t = String(t || ''); return /issuing|bulk|approv|sign/i.test(t) ? 'Issue' : /dealing/i.test(t) ? 'BCG' : /patwari/i.test(t) ? 'Patwari' : /girdawar|kanungo|qanungo/i.test(t) ? 'Girdawar' : /naib/i.test(t) ? 'NT' : /^\s*tehsildar\s*$/i.test(t) ? 'Tehsildar' : t.split(/\s+-\s+/)[0].slice(0, 16); };
   function routePart() { var D = F._rd; if (!D || !(D.hist || []).length) return ''; var L = [];
     histAsc(D).forEach(function (h) { if (/submission|citizen|applicant/i.test(h.t + ' ' + h.u)) return; var w = ROUTEW(h.t), now = h.r && !h.p, x = L[L.length - 1];
@@ -538,8 +556,11 @@ function daftrPanel(T) {
     String(t).replace(/((?:patwari|girdawar|kanungo|qanungo|naib\s+tehsildar)(?:'s)?)\s+(?:and\s+[a-z ]{0,30})?reports?/ig, function (m, g) { seg.push(g); return m; });
     var x = seg.join(' | '); return REPW.filter(function (w) { return w[2].test(x) && !R[w[0]]; }).map(function (w) { return w[1]; }); }
   function fillDraft(text, F) {
-    var o = { service: (F.strip && F.strip.svc_name || 'certificate').replace(/^\s*(apply|application)\s+for\s+/i, ''), village: (F.strip && F.strip.village) || (F.cert && F.cert.village) || '[village]', tehsil: String(F.tehsil || '').replace(/^Tehsil\s+/i, '') || '[tehsil]', income: F._inc ? Number(F._inc).toLocaleString('en-IN') : '[amount]', khasra: (F.strip && F.strip.khasra) || '[khasra]', reports: repOf(F.me && F.me.part), clause: clauseOf() || '[clause]' };
-    return String(text).replace(/\{(\w+)\}/g, function (m, k) { return o[k] != null ? o[k] : m; }); }
+    var o = { service: (F.strip && F.strip.svc_name || 'certificate').replace(/^\s*(apply|application)\s+for\s+/i, ''), village: (F.strip && F.strip.village) || (F.cert && F.cert.village) || '[village]', tehsil: String(F.tehsil || '').replace(/^Tehsil\s+/i, '') || '[tehsil]', income: F._inc ? Number(F._inc).toLocaleString('en-IN') : '[amount]', khasra: (F.strip && F.strip.khasra) || '[khasra]', reports: repOf(F.me && F.me.part), clause: clauseTxt() || '[clause]' };
+    return String(text).replace(/\{(\w+)\}/g, function (m, k) { return o[k] != null ? o[k] : m; }).replace(/\bclause\s+clause\b/ig, 'clause'); }
+  /** "clause 1(b) (Child of a PRC holder)": the clause as a remark names it */
+  function clauseTxt() { var c = clauseNow(); if (!c) return ''; var S = null; try { S = pbNow(); } catch (e) {} var n = clNorm(c) || c;
+    return 'clause ' + n + (S && S.C && S.cl === n ? ' (' + S.C.l + ')' : ''); }
   function putIn(el, text) { if (!el) return false; setVal(el, text); mark(el, GREEN); try { el.scrollIntoView({ block: 'center' }); el.focus(); var i = text.indexOf('['), j = text.indexOf(']', i); if (i >= 0 && j > i) el.setSelectionRange(i, j + 1); } catch (e) {} return true; }
 
   /* ---------- the strip ---------- */
@@ -753,7 +774,9 @@ function daftrPanel(T) {
   function wirePb() { var S = pbNow(); if (!S) return;
     [].forEach.call(R.querySelectorAll('[data-pbi]'), function (c) { c.addEventListener('change', function () { var x = S.items[Number(c.getAttribute('data-pbi'))]; if (x) PBK.s[S.cl + '|' + x.t] = c.checked; }); });
     var o = R.getElementById('pbo'); if (o) o.addEventListener('input', function () { PBK.o = o.value; });
-    on('[data-pbc]', function (b) { PBK.cl = b.getAttribute('data-pbc'); render(); });
+    on('[data-pbc]', function (b) { PBK.cl = b.getAttribute('data-pbc'); render();
+      /* 29.8.2 the clause picked here is kept for the file (the next opening, the BCG's and the Tehsildar's checks, the remark) */
+      try { var D1 = F && F._rd; if (D1 && D1.rmk) T.srv('rmk', Object.assign(chkBody(APP, D1, certNow()), { cl: PBK.cl, list: 1 })).catch(function () {}); } catch (e) {} });
     on('[data-pbg]', function (b) { var S2 = pbNow(), a = pbActs(F.me.part, S2)[Number(b.getAttribute('data-pbg'))]; if (!a) return; var kind = a[0], other = String(PBK.o || '').trim();
       if (S2.P.cls && !S2.cl) return note('a', 'Pick the clause first.');
       var off = S2.items.filter(function (x) { return !x.on; }), onn = S2.items.filter(function (x) { return x.on; });
@@ -884,9 +907,9 @@ function daftrPanel(T) {
     on('#ib', function () { SS.del('daftrSign'); openInbox(S); }); on('#hd', function () { SS.del('daftrSign'); SS.set('daftrStay', 1); tog(false); });
     if (ok) setTimeout(function () { if (!SS.get('daftrStay')) openInbox(S); SS.del('daftrStay'); }, 1500); else tog(true);
     return true; }
-  function openInbox(S) { SS.set('daftrInbox', { svc: S.svc || '', name: S.name || '', task: S.task || '', t: Date.now() }); var sl = document.getElementById('serviceList'); if (sl && document.getElementById('taskIdBox')) return inboxPick(); inbox(); }
+  function openInbox(S) { SS.set('daftrInbox', { svc: S.svc || '', name: S.name || '', task: S.task || '', t: Date.now() }); var sl = svcSel(document); if (sl && byIN(document, 'taskIdBox')) return inboxPick(); inbox(); }
   /** on the Inbox page: the service, then the task he came from, chosen as he would; JanSugam then shows the list */
-  async function inboxPick() { var I = SS.get('daftrInbox'), sl = document.getElementById('serviceList'), tb = document.getElementById('taskIdBox'); if (!I || !sl || !tb) return false; SS.del('daftrInbox'); if (Date.now() - I.t > 180000) return false;
+  async function inboxPick() { var I = SS.get('daftrInbox'), sl = svcSel(document), tb = byIN(document, 'taskIdBox'); if (!I || !sl || !tb) return false; SS.del('daftrInbox'); if (Date.now() - I.t > 180000) return false;
     var o = [].find.call(sl.options, function (x) { return I.svc && String(x.value).split('-')[0] === String(I.svc); }) || [].find.call(sl.options, function (x) { return I.name && norm(txt(x)).indexOf(norm(svcShort(I.name))) >= 0; });
     if (!o) { bar('Inbox', svcShort(I.name) + ' is not in your Inbox list now. Choose a service.'); return true; }
     bar('Opening your Inbox: ' + svcShort(I.name), 'Daftr is choosing the service and your task.');
@@ -922,7 +945,7 @@ function daftrPanel(T) {
   var LST = null;
   function lstRows() { return [].map.call(document.querySelectorAll('input[name=approvedApplication]'), function (cb) { var tr = cb.closest('tr'), m = tr && txt(tr).match(REF); return m ? { cb: cb, tr: tr, app: m[0], id: String(cb.value).split('_')[0] } : null; }).filter(Boolean); }
   async function listPage() {
-    var rows = lstRows(); if (!rows.length) return false; var tb = document.getElementById('taskIdBox'), tsel = tb && tb.options[tb.selectedIndex], task = tsel ? txt(tsel) : '', tid = tb ? String(tb.value || '').split('-')[0] : '';
+    var rows = lstRows(); if (!rows.length) return false; var tb = byIN(document, 'taskIdBox'), tsel = tb && tb.options && tb.options[tb.selectedIndex], task = tsel ? txt(tsel) : '', tid = tb ? String(tb.value || '').split('-')[0] : '';
     var r; try { r = await T.srv('lst', { apps: rows.map(function (x) { return x.app; }).slice(0, 100), task: task }); } catch (e) { return false; }
     if (!r || r.part !== 'teh') return false;
     LST = { rows: rows, st: r.apps || {}, task: task, tid: tid, pool: /pool|bulk/i.test(task), stop: 0 }; lstDraw(); return true; }

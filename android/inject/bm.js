@@ -114,7 +114,10 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
     var H = document.documentElement.innerHTML, tok = (H.match(/OWASP_CSRFTOKEN["'=\s]*(?:value=["'])?([A-Z0-9]{4}(?:-[A-Z0-9]{4}){7})/) || [])[1];
     if (!tok) return stopped('JanSugam login', 'Your JanSugam login has ended.');
     var W = window, D = document, ONINBOX = KIND === 'daily' && /approval(Service|Application)List/i.test(location.pathname);
-    if (!(D.getElementById('serviceList') && D.forms.serviceListForm && W.SpeServiceProcessFlowService)) { bye(); window.__drd = 0; return say('Open Sent Applications first', 'On JanSugam: Message Box, then Sent Applications. Then click ' + BTN + ' there.', null, 'warn'); }
+    /* 29.8.2 (his screenshot 21 Dec 2026, 12:24 PM: "Cannot read properties of null (reading 'options')" on the phone): JanSugam's page on
+     * the phone has the task box (and maybe others) with a name but no id. Every box is found by its id, else by its name. */
+    var byIN = function (doc, k) { return doc.getElementById(k) || doc.querySelector('[name="' + k + '"]'); }, SLQ = '#serviceList option, select[name="spdv_service_name"] option';
+    if (!((D.getElementById('serviceList') || D.querySelector('select[name="spdv_service_name"]')) && D.forms.serviceListForm && W.SpeServiceProcessFlowService)) { bye(); window.__drd = 0; return say('Open Sent Applications first', 'On JanSugam: Message Box, then Sent Applications. Then click ' + BTN + ' there.', null, 'warn'); }
     var tk = (D.querySelector('input[name="OWASP_CSRFTOKEN"]') || {}).value || tok, uid = (H.match(/var userId\s*=\s*"(\d+)"/) || [])[1];
     if (!uid) return changed('Sent Applications: no user');
     var gone = function (doc) { return !doc.querySelector('input[name="OWASP_CSRFTOKEN"]') && STOP_LOGIN(doc); };
@@ -127,7 +130,7 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
       say('Reading the JanSugam inbox', 'New applications waiting for marking', 3);
       /* 25.3.2 clicked on the Inbox page itself: the page in front is the inbox (its own service list and form) */
       try { var ib = ONINBOX ? { t: H } : await post('approvalServiceList.do', { OWASP_CSRFTOKEN: tk }), idoc = ONINBOX ? D : parse(ib.t); if (gone(idoc)) return stopped('inbox', 'Your JanSugam login has ended.');
-        var opts = function (doc) { return [].filter.call(doc.querySelectorAll('#serviceList option'), function (o) { return o.value && o.value !== '-1'; }); };
+        var opts = function (doc) { var A = doc.querySelectorAll('#serviceList option'); if (!A.length) A = doc.querySelectorAll('select[name="spdv_service_name"] option'); return [].filter.call(A, function (o) { return o.value && o.value !== '-1'; }); };
         var IF = idoc.forms.serviceListForm, IS = opts(idoc);
         /* 25.3.2 the Inbox page, fetched in the background, may come without its service list (or its form): then the open Sent
          * Applications page's own list is used; both carry the same service values */
@@ -153,8 +156,8 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
       } catch (e) { errs.push('Inbox: ' + e.message); }
     }
     /* ----- 2. Sent Applications with each history: today's 89 days, or the year in four parts ----- */
-    var F = D.forms.serviceListForm, SV = [].filter.call(D.querySelectorAll('#serviceList option'), function (o) { return o.value && o.value !== '-1'; }).map(function (o) { return { v: o.value, name: txt(o) }; });
-    var set = function (id, v) { var e = D.getElementById(id); if (e) e.value = v; };
+    var F = D.forms.serviceListForm, SV = [].filter.call(D.querySelectorAll('#serviceList option').length ? D.querySelectorAll('#serviceList option') : D.querySelectorAll(SLQ), function (o) { return o.value && o.value !== '-1'; }).map(function (o) { return { v: o.value, name: txt(o) }; });
+    var OV = {}, set = function (id, v) { var e = byIN(D, id); if (e) e.value = v; OV[id] = v; };   // 29.8.2 by id or name; the same values go in the request itself
     var closed = {}, have = {}; (S.closed || []).forEach(function (r) { closed[r] = 1; }); (S.have || []).forEach(function (r) { have[r] = 1; }); var NM = {}, form = { tried: 0, got: 0, nolink: 0 }; (S.nm || []).forEach(function (r) { NM[r] = 1; });
     var Y = Number(S.year) || now.getFullYear(), parts = KIND === 'year' ? [[new Date(Y, 0, 1), new Date(Y, 2, 31)], [new Date(Y, 3, 1), new Date(Y, 5, 30)], [new Date(Y, 6, 1), new Date(Y, 8, 30)], [new Date(Y, 9, 1), new Date(Math.min(Date.now(), new Date(Y, 11, 31).getTime()))]]
       : ONINBOX ? [] : [[new Date(Date.now() - 89 * 864e5), new Date()]];
@@ -173,14 +176,15 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
         var t0 = TT.filter(function (x) { return String(x[1]).trim().toLowerCase() === 'tehsildar'; })[0]; if (!t0) { if (pi === 0) svcs.push({ id: sid, name: s.name, n: 0 }); continue; }
         if (String(t0[2]) === 'Y') { errs.push(s.name + ': its Tehsildar task is a report list, not read'); complete = false; continue; }
         var tv = [0, 2, 3, 4, 5, 6, 7].map(function (j) { return t0[j] == null ? '' : String(t0[j]); }).join('-');
-        D.getElementById('serviceList').value = s.v; var tb = D.getElementById('taskIdBox'); tb.options.length = 0; var op = D.createElement('option'); op.value = tv; op.text = String(t0[1]); tb.add(op); tb.value = tv;
+        var sl = D.getElementById('serviceList') || D.querySelector('select[name="spdv_service_name"]'), tb = byIN(D, 'taskIdBox'); OV = {}; if (sl) { sl.value = s.v; OV[sl.name || 'spdv_service_name'] = s.v; }
+        if (tb && tb.options) { tb.options.length = 0; var op = D.createElement('option'); op.value = tv; op.text = String(t0[1]); tb.add(op); tb.value = tv; } else if (tb) tb.value = tv; OV.taskIdBox = tv;
         var tp = tv.split('-'); set('isTaskWithCallback', tp[4] || ''); set('taskType', tp[5] || ''); set('serviceId', sid); var ra = D.getElementById('actionTakenas1'); if (ra) ra.checked = true;
         /* 25.7.0 the list shows 50 a page: every page is read (offset 50 x page, as JanSugam's own page numbers do), and the count is checked
          * against JanSugam's own total; if pages do not give them all, the dates are halved until each part fits on its pages */
         var n = 0, ok = true, lost = false, seenL = {};
         var listRange = async function (fd, tdt, depth) {
           set('fromDate', dmy(fd)); set('toDate', dmy(tdt)); var got = 0, total = null, tpg = 1, mine = {};
-          for (var p = 1; p <= tpg && p <= 200 && !stop; p++) { set('offSet', String((p - 1) * 50)); set('currentPage', String(p)); var body = {}; new FormData(F).forEach(function (v2, k2) { body[k2] = v2; });
+          for (var p = 1; p <= tpg && p <= 200 && !stop; p++) { set('offSet', String((p - 1) * 50)); set('currentPage', String(p)); var body = {}; new FormData(F).forEach(function (v2, k2) { body[k2] = v2; }); Object.keys(OV).forEach(function (k3) { if (k3 in body || k3 === 'taskIdBox') body[k3] = OV[k3]; });
             var html; try { html = (await post('wfpapprovedApplicationList.do', body)).t; } catch (e) { errs.push(s.name + ': ' + e.message); ok = false; return; }
             var doc = parse(html); if (gone(doc)) { lost = true; return; }
             if (p === 1) { var mt = html.match(/var\s+totalNoOfRecord\s*=\s*'?(\d+)/), mp = html.match(/var\s+totalPages\s*=\s*'?(\d+)/); total = mt ? Number(mt[1]) : null; tpg = mp ? Math.max(1, Number(mp[1])) : 1; }
@@ -247,7 +251,7 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
   async function citizen(dd, o, form, tk, gone) { var h = dd.documentElement ? dd.documentElement.innerHTML : '', P2 = null, m = null;
     [].some.call(dd.querySelectorAll('[onclick*="showSubmittedDetails"]'), function (x) { var q = String(x.getAttribute('onclick') || '').match(SDRE); if (q && q[2] === '1') { m = q; return true; } return false; });
     if (m) { var g = function (id) { var e = dd.getElementById(id), q = e && String(e.value || '').match(/OWASP_CSRFTOKEN=([^&\s]+)/); return q ? q[1] : tk; };
-      P2 = [['token', String(m[5]).split('=')[0]], ['paymentDataFlag', 'Y'], ['backBtnFlag', 'N'], ['serviceLinkFlag', 'Y'], ['OWASP_CSRFTOKEN', g('showSubmittedDetailsTokenSno')], ['loggedTaskId', String((dd.getElementById('loggedTaskId') || {}).value || '')]]; }
+      P2 = [['token', String(m[5]).split('=')[0]], ['paymentDataFlag', 'Y'], ['backBtnFlag', 'N'], ['serviceLinkFlag', 'Y'], ['OWASP_CSRFTOKEN', g('showSubmittedDetailsTokenSno')], ['loggedTaskId', String((dd.getElementById('loggedTaskId') || dd.querySelector('[name="loggedTaskId"]') || {}).value || '')]]; }
     else { var mm = h.replace(/&amp;/g, '&').match(/viewCitizenApplication\.do\?([^'"<>\s]+)/); if (mm && /=[^&]/.test(mm[1])) { P2 = []; mm[1].split('&').forEach(function (x) { var q = x.split('='); if (q[0] && q[0].trim() !== 'OWASP_CSRFTOKEN') P2.push([q[0].trim(), (q[1] || '').trim()]); }); P2.push(['OWASP_CSRFTOKEN', tk]); } }
     if (!P2) { form.nolink++; return; } form.tried++;
     try { var cd = parse((await post('viewCitizenApplication.do', P2)).t); if (gone(cd)) return; var c = cform(cd); ['name', 'father', 'mobile', 'village'].forEach(function (k) { if (c[k] && !o[k]) o[k] = c[k]; }); if (c.name) form.got++; else if (!form.miss) form.miss = (cd.title || '') + ' | ' + txt(cd.body).slice(0, 160); } catch (e) { form.err = (form.err || 0) + 1; if (!form.why) form.why = String(e && e.message || e).slice(0, 120); } await sleep(80); }
