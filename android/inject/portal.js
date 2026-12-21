@@ -1266,6 +1266,35 @@ function daftrMap(T) {
     stopped = true; clearInterval(timer); LS.set({ t: Date.now(), mgr: 1, on: 0 }); if (host) host.remove(); host = null;
     if (ask) T.srv('pmapOff', {}).catch(function () {});
   }
+  /* ---------- 29.8.0 what the automatic reading must know about a portal (first real run, 21 Dec 2026) ----------
+   * JanSugam showed its one-tab page to Daftr's hidden page and Auto Appeals a login form, though he was logged in.
+   * So each page's map also says, as names and patterns only (never a value): is the page's security code (token) in
+   * its address, its links and its hidden boxes, and is it the same on every page (a short hash, not the code); the
+   * names of what the page keeps in the tab (sessionStorage), on the phone (localStorage) and in cookies; Logout and
+   * password boxes; and the portal's own script lines about tabs, sessions and tokens. */
+  var RX = /tabError|tab_error|window\.name|sessionStorage|localStorage|onbeforeunload|beforeunload|BroadcastChannel|OWASP|CSRF|logout\.do|logoutnew|session ?time ?out|session ?expir/i, jsDone = {};
+  function grab(code, out) { code = String(code || ''); var re = new RegExp(RX.source, 'ig'), m, n = 0;
+    while (out.length < 10 && n++ < 60 && (m = re.exec(code))) { var s = code.slice(Math.max(0, m.index - 130), m.index + 150).replace(/\s+/g, ' ').trim(), core = s.slice(100, 170);
+      if (!out.some(function (x) { return x.indexOf(core) >= 0; })) out.push(s.replace(/[A-Z0-9]{4}(?:-[A-Z0-9]{4}){5,}/g, '#').replace(/[A-Za-z0-9_+\/=-]{16,}/g, function (w) { return /\d/.test(w) && /[A-Za-z]/.test(w) ? '#' : w; })); re.lastIndex = m.index + 150; } }
+  function diag(done) {
+    var o = { js: [] }, tk = function (v) { return v ? hash('t' + v).slice(0, 6) : ''; };
+    try { var u = new URL(location.href), t = ''; u.searchParams.forEach(function (v, k) { if (!t && /csrf|token/i.test(k)) t = v; }); if (t) o.tu = tk(t); } catch (e) {}
+    var hi = [].filter.call(document.querySelectorAll('input[type=hidden]'), function (i) { return /csrf|token/i.test(i.name || i.id || ''); })[0]; if (hi && hi.value) o.ti = tk(hi.value);
+    var A = [].slice.call(document.querySelectorAll('a[href],form[action]'), 0, 500), T1 = A.filter(function (a) { return /csrf|token=/i.test(a.getAttribute('href') || a.getAttribute('action') || ''); });
+    o.lt = T1.length + ' of ' + A.length; var lt = T1[0] && (T1[0].getAttribute('href') || T1[0].getAttribute('action') || '').match(/(?:csrf|token)[^=]*=([^&#]+)/i); if (lt) o.tl = tk(decodeURIComponent(lt[1]));
+    try { o.ss = Object.keys(sessionStorage).filter(function (k) { return !/^daftr/i.test(k); }).slice(0, 20); } catch (e) {}
+    try { o.ls = Object.keys(localStorage).filter(function (k) { return !/^daftr/i.test(k); }).slice(0, 20); } catch (e) {}
+    o.wn = String(window.name || '').length; o.ck = String(document.cookie || '').split(';').map(function (c) { return c.split('=')[0].trim(); }).filter(Boolean).slice(0, 20);
+    o.lo = [].some.call(document.querySelectorAll('a,button,input[type=submit],input[type=button]'), function (a) { return /log ?out|sign ?out/i.test(a.textContent || a.value || '') || /logout/i.test(a.getAttribute('href') || a.getAttribute('onclick') || ''); }) ? 1 : 0;
+    o.pw = document.querySelectorAll('input[type=password]').length; o.ref = scrub(keys(document.referrer).path || '');
+    [].forEach.call(document.scripts, function (sc) { if (!sc.src) grab(sc.textContent, o.js); });
+    var S = [].map.call(document.querySelectorAll('script[src]'), function (sc) { return sc.src; }).filter(function (u) { try { return new URL(u).host === location.host; } catch (e) { return false; } });
+    o.src = S.map(function (u) { return keys(u).path; }).slice(0, 30);
+    var todo = S.filter(function (u) { return !jsDone[u] && !/jquery|bootstrap|\.min\.js/i.test(u); }).slice(0, 6), left = todo.length, fin = false, end = function () { if (!fin) { fin = true; done(o); } };
+    if (!left) return end(); setTimeout(end, 4000);
+    todo.forEach(function (u) { jsDone[u] = 1; fetch(u, { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) { var n0 = o.js.length; grab(String(t).slice(0, 600000), o.js); if (o.js.length > n0) o.js[n0] = keys(u).path.split('/').pop() + ': ' + o.js[n0]; })
+      .catch(function () {}).then(function () { if (--left <= 0) end(); }); });
+  }
   /* ---------- the pages ---------- */
   var last = '';
   function send() {
@@ -1275,13 +1304,14 @@ function daftrMap(T) {
     docs.forEach(function (x) {
       var M; try { M = snap(x.D); } catch (e) { return; }
       var shape = JSON.stringify([M.fields.map(function (f) { return f.k + f.n + (f.o ? f.o.length : ''); }), M.buttons.map(function (b) { return b.t; }), M.links.map(function (l) { return l.t; }), M.tables.map(function (t) { return t.h.join(); }), M.headings]);
-      var path = x.p || location.pathname, sig = hash(path + '|' + x.f + '|' + shape), done = SS.get('daftrMapSig') || [];
+      var path = x.p || location.pathname, sig = hash(path + '|' + x.f + '|' + shape + '|dx'), done = SS.get('daftrMapSig') || [];
       if (done.indexOf(sig) >= 0) return; done.push(sig); SS.set('daftrMapSig', done.slice(-300));
       var V = SS.get('daftrMapVia'), via = V && Date.now() - V.at < 60000 ? V : null;
       M.from = via ? via.from : scrub(keys(document.referrer).path || ''); if (via) M.via = via.t; M.q = keys(location.href).q; M.title = scrub(x.D.title); M.w = window.innerWidth;
-      T.srv('pmap', { host: location.hostname, path: path, frame: x.f, title: scrub(x.D.title || ''), sig: sig, map: M }).then(function (r) {
+      var post = function () { T.srv('pmap', { host: location.hostname, path: path, frame: x.f, title: scrub(x.D.title || ''), sig: sig, map: M }).then(function (r) {
         if (r && r.off) return stop(false); if (r && r.ok) { sent++; tell(); }
-      }).catch(function () {});
+      }).catch(function () {}); };
+      if (x.D === document) { try { diag(function (dx) { M.dx = dx; post(); }); } catch (e) { post(); } } else post();
     });
   }
   var mo = null, deb = 0;
