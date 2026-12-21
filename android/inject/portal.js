@@ -327,6 +327,102 @@
       return call('sign', { path: r[2], body: b }).then(function (o) { return new Response(JSON.stringify(o || {}), { status: 200, headers: { 'Content-Type': 'application/json' } }); }); };
   }
   arm(window);
+
+  /* ---------- 6. 29.9.1 a paper JanSugam shows in a window of its own (his photos 21 Dec 2026, 4:03 PM) ----------
+   * "view" beside a paper (the Patwari's report PDF, a document, a certificate) makes JanSugam open a blank second window
+   * and post a form into it (formPostCommon "P~Document"), or open the paper's address in one. In the app that window
+   * stayed blank: a window opened from a window closes the first (the application page), and a phone's web view cannot
+   * show a PDF. So Daftr asks JanSugam for the same paper itself (the same form, the same login) and shows it in Daftr,
+   * with "Back to JanSugam" to this same page. Anything that is not a paper (a page) opens as before. No copy is kept. */
+  if (HOST === 'jansugam.jk.gov.in') (function () {
+    var PAPER = /\/((view|show|download)[a-z]*(doc|document|image|enclosure|certificate|cert|file|pdf|attachment|annexure|report)[a-z]*|viewToBeRejected)\.do$/i;
+    var PAGE = /\/(viewCitizenApplication|officialFieldView|renderOfficialForm|viewApplication)[a-z]*\.do$/i;
+    var WO = window.open, FS = HTMLFormElement.prototype.submit, CAP = null, last = null, busyAt = 0;
+    var isPaper = function (u) { try { var x = new URL(String(u), location.href); return x.hostname === HOST && PAPER.test(x.pathname) && !PAGE.test(x.pathname); } catch (e) { return false; } };
+    var stub = function () { return { closed: false, close: function () { this.closed = true; }, focus: function () {}, blur: function () {}, postMessage: function () {}, location: { href: 'about:blank' }, document: document.implementation.createHTMLDocument('') }; };
+    var note = function (t, keep) {
+      var D = document, n = D.getElementById('daftr-pv');
+      if (!t) { if (n) n.remove(); return; }
+      if (!n) { n = D.createElement('div'); n.id = 'daftr-pv'; n.setAttribute('role', 'status'); n.style.cssText = 'position:fixed;left:12px;right:12px;bottom:18px;z-index:2147483646;background:#14213d;color:#fff;font:15px/1.4 Roboto,Arial,sans-serif;padding:12px 14px;border-radius:12px;box-shadow:0 4px 16px rgba(0,0,0,.35)'; (D.body || D.documentElement).appendChild(n); }
+      n.textContent = t; clearTimeout(n.__t); n.__t = setTimeout(function () { n.remove(); }, keep ? 9000 : 4000); };
+    var magic = function (u8) { var h = function (a) { return a.every(function (v, i) { return u8[i] === v; }); };
+      return h([0x25, 0x50, 0x44, 0x46]) ? 'application/pdf' : h([0xFF, 0xD8, 0xFF]) ? 'image/jpeg' : h([0x89, 0x50, 0x4E, 0x47]) ? 'image/png' : h([0x47, 0x49, 0x46]) ? 'image/gif' : ''; };
+    var tokOf = function (u, body) { try { var q = new URL(u, location.href).searchParams.get('OWASP_CSRFTOKEN'); if (q) return q; } catch (e) {} try { return body ? new URLSearchParams(body).get('OWASP_CSRFTOKEN') || '' : ''; } catch (e) { return ''; } };
+    var ask = function (m, u, body) {   // the same request a browser's window would make, with the page's login
+      var h = { 'X-Requested-With': 'XMLHttpRequest' }, t = tokOf(u, body); if (t) h.OWASP_CSRFTOKEN = t;
+      if (body != null) h['Content-Type'] = 'application/x-www-form-urlencoded';
+      return fetch(u, { method: m, body: body == null ? undefined : body, headers: h, credentials: 'include', redirect: 'follow' }).then(function (r) {
+        return r.arrayBuffer().then(function (b) { return { ok: r.ok, st: r.status, ct: (r.headers.get('content-type') || '').toLowerCase(), cd: r.headers.get('content-disposition') || '', b: new Uint8Array(b), url: r.url || u }; }); }); };
+    var inner = function (x) {   // a page that only holds the paper: its frame, embed, object, picture or data address
+      var s = ''; try { s = new TextDecoder('utf-8').decode(x.b.slice(0, 3000000)); } catch (e) { return null; }
+      var d = /data:(application\/pdf|image\/(?:png|jpe?g|gif));base64,([A-Za-z0-9+\/=\s]{200,})/i.exec(s);
+      if (d) return { data: d[2].replace(/\s+/g, ''), type: d[1].toLowerCase() };
+      var re = /<(iframe|embed|object|img|a)\b[^>]*?\b(src|data|href)\s*=\s*["']([^"']+)["']/gi, m;
+      while ((m = re.exec(s))) { var v = m[3].replace(/&amp;/g, '&'); if (/^(javascript|#|data:)/i.test(v) || /\.(css|js|ico)(\?|$)/i.test(v)) continue;
+        try { var a = new URL(v, x.url); if (a.hostname !== HOST) continue; if (m[1].toLowerCase() === 'img' && !/\.(png|jpe?g|gif)(\?|$)|view|download|show|image/i.test(a.pathname + a.search)) continue;
+          if (/^(iframe|embed|object|img)$/i.test(m[1]) || /\.pdf(\?|$)|download|viewUploaded|viewDocument/i.test(a.pathname + a.search)) return { url: a.href }; } catch (e) {} }
+      return null; };
+    var nameOf = function (x, type, fallback) {
+      var f = /filename\*?=(?:UTF-8'')?["']?([^"';]+)/i.exec(x.cd || ''), n = f ? decodeURIComponent(f[1]).trim() : '';
+      if (!n) n = fallback || 'JanSugam paper';
+      var ext = type === 'application/pdf' ? '.pdf' : type === 'image/png' ? '.png' : '.jpg';
+      return n.replace(/\.(pdf|png|jpe?g|gif)$/i, '') + ext; };
+    var label = function () {   // which paper: the application number and the box's own words, e.g. "Upload Report (PDF Format)"
+      var app = ''; try { app = ((document.body && document.body.innerText) || '').match(/JK-[A-Z]{2,5}-[A-Z]{2,5}\/\d{4}\/\d{3,9}/); app = app ? app[0].replace(/\//g, '-') : ''; } catch (e) {}
+      var el = last && document.contains(last) ? last : null, t = '';
+      for (var k = 0; el && k < 6 && !t; k++, el = el.parentElement) { var L = el.querySelector && el.querySelector('label.lbl, label, th, td.lbl'); if (L && !L.contains(last)) t = (L.textContent || '').replace(/\s+/g, ' ').replace(/[*:]+/g, '').trim(); }
+      return [app, t.slice(0, 60)].filter(Boolean).join(' '); };
+    var b64 = function (u8) { var s = '', C = 0x8000; for (var i = 0; i < u8.length; i += C) s += String.fromCharCode.apply(null, u8.subarray(i, i + C)); return btoa(s); };
+    var hand = function (u8, type, name) {
+      if (u8.length > 15000000) { note('This paper is too big to show in Daftr. Open it on the computer.', 1); return Promise.resolve(false); }
+      return call('todaftr', { go: 'paper29', args: { b64: b64(u8), type: type, name: name, from: 'js' } }).then(function () { note(''); return true; }); };
+    var tell = function (u, x, what) {   // what JanSugam answered, for Daftr's failures list: the path, status, type, size, first bytes
+      try { var p = new URL(u, location.href).pathname, h = x && x.b ? Array.prototype.slice.call(x.b.subarray(0, 8)).map(function (v) { return ('0' + v.toString(16)).slice(-2); }).join('') : '';
+        var s = ''; if (x && x.b && /html|text/.test(x.ct)) { try { s = new TextDecoder('utf-8').decode(x.b.slice(0, 200000)); } catch (e) {} }
+        var hint = s ? ['embed', 'iframe', 'object', 'data:application', 'location', 'login', 'session'].filter(function (k) { return s.toLowerCase().indexOf(k) >= 0; }).join('+') : '';
+        call('pnl', { body: { op: 'pv', why: what + ' ' + p + ' st=' + (x ? x.st : '-') + ' ct=' + (x ? x.ct.slice(0, 40) : '-') + ' n=' + (x && x.b ? x.b.length : 0) + ' b=' + h + (hint ? ' has=' + hint : '') + ' app=' + (window.__daftrAppVer || '') } }); } catch (e) {} };
+    var show = function (m, u, body, again) {   // true: shown in Daftr; false: not a paper, so it opens as before
+      if (Date.now() - busyAt < 1500) return Promise.resolve(true); busyAt = Date.now();
+      var fb = label(); note('Opening the paper in Daftr…');
+      return ask(m, u, body).then(function (x) {
+        var t = magic(x.b);
+        if (t) return hand(x.b, t, nameOf(x, t, fb));
+        if (!x.ok) { tell(u, x, 'error'); note('JanSugam did not give the paper (error ' + x.st + '). Try again, or open it on the computer.', 1); return true; }
+        var i = /html|text/.test(x.ct) ? inner(x) : null;
+        if (i && i.data) { var bin = atob(i.data), u8 = new Uint8Array(bin.length); for (var k = 0; k < bin.length; k++) u8[k] = bin.charCodeAt(k); return hand(u8, i.type === 'image/jpg' ? 'image/jpeg' : i.type, nameOf(x, i.type, fb)); }
+        if (i && i.url && !again) { busyAt = 0; return show('GET', i.url, null, 1); }
+        tell(u, x, 'notpaper'); note(''); return false;
+      }).catch(function (e) { tell(u, null, 'net ' + String(e && e.message || e).slice(0, 60)); note('Daftr could not reach JanSugam for the paper. Check the internet, then tap view again.', 1); return true; }); };
+    document.addEventListener('click', function (e) { last = e.target; wrap(); }, true);
+    document.addEventListener('touchstart', function (e) { last = e.target; wrap(); }, { capture: true, passive: true });
+    /* JanSugam's own call: a blank window by name, then a form posted into it. During that call only, the window waits
+     * and the form's own fields go to JanSugam from here instead. */
+    function wrap() {
+      var f = window.formPostCommon; if (typeof f !== 'function' || f.__daftrPv) return;
+      var w = function (type, wh, trgt, url) {
+        if (!/^\s*p/i.test(String(type || '')) || !isPaper(String(url || '').split('?')[0])) return f.apply(this, arguments);
+        CAP = { name: '' }; try { return f.apply(this, arguments); } finally { CAP = null; } };
+      w.__daftrPv = 1; try { window.formPostCommon = w; } catch (e) {} }
+    window.open = function (u, n, feat) {
+      var url = u == null ? '' : String(u);
+      if (CAP && !url && n) { CAP.name = String(n); CAP.feat = feat; return stub(); }
+      if (url && isPaper(url)) {
+        var args = arguments;
+        show('GET', new URL(url, location.href).href, null).then(function (ok) { if (!ok) { try { WO.apply(window, args); } catch (e) {} } });
+        return stub(); }
+      return WO.apply(window, arguments); };
+    HTMLFormElement.prototype.submit = function () {
+      var c = CAP;
+      if (c && c.name && this.target === c.name && isPaper(this.action)) {
+        var form = this, body = '', feat = c.feat, nm = c.name; try { body = new URLSearchParams(new FormData(form)).toString(); } catch (e) {}
+        var act = form.action, keep = form.cloneNode(true);
+        show('POST', act, body).then(function (ok) { if (ok) return; try { WO.call(window, '', nm, feat); (document.body || document.documentElement).appendChild(keep); FS.call(keep); setTimeout(function () { keep.remove(); }, 2000); } catch (e) {} });
+        return; }
+      return FS.apply(this, arguments); };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wrap); else wrap();
+    window.addEventListener('load', wrap);
+  })();
+
   if (HOST === 'jansugam.jk.gov.in') {
     var look = 0, scan0 = function () { look = 0; frames(document, 0); };
     try { new MutationObserver(function () { if (!look) look = setTimeout(scan0, 0); }).observe(document, { childList: true, subtree: true }); } catch (e) {}
@@ -562,9 +658,22 @@ function daftrPanel(T) {
     String(t).replace(/((?:patwari|girdawar|kanungo|qanungo|naib\s+tehsildar)(?:'s)?)\s+(?:and\s+[a-z ]{0,30})?reports?/ig, function (m, g) { seg.push(g); return m; });
     var x = seg.join(' | '); return REPW.filter(function (w) { return w[2].test(x) && !R[w[0]]; }).map(function (w) { return w[1]; }); }
   function fillDraft(text, F) {
-    var o = { service: (F.strip && F.strip.svc_name || 'certificate').replace(/^\s*(apply|application)\s+for\s+/i, ''), village: (F.strip && F.strip.village) || (F.cert && F.cert.village) || '[village]', tehsil: String(F.tehsil || '').replace(/^Tehsil\s+/i, '') || '[tehsil]', income: F._inc ? Number(F._inc).toLocaleString('en-IN') : '[amount]', khasra: (F.strip && F.strip.khasra) || '[khasra]', reports: repOf(F.me && F.me.part), clause: clauseTxt() || '[clause]',
+    var o = { service: (F.strip && F.strip.svc_name || 'certificate').replace(/^\s*(apply|application)\s+for\s+/i, ''), village: (F.strip && F.strip.village) || (F.cert && F.cert.village) || '[village]', tehsil: String(F.tehsil || '').replace(/^Tehsil\s+/i, '') || '[tehsil]', income: (function (v) { return v ? Number(v).toLocaleString('en-IN') : '[amount]'; })(incFor(F)), khasra: (F.strip && F.strip.khasra) || '[khasra]', reports: repOf(F.me && F.me.part), clause: clauseTxt() || '[clause]',
       name: ((F._rd && F._rd.app) || {}).name || (F.strip && F.strip.name) || '[name]', father: ((F._rd && F._rd.app) || {}).father || (F.strip && F.strip.father) || '[father]', rel: relOf(((F._rd && F._rd.app) || {}).rel), sho: shoTxt(), facts: factsTxt(), basis: basisTxt(), field: fieldTxt() };
     return String(text).replace(/\{(\w+)\}/g, function (m, k) { return o[k] != null ? o[k] : m; }).replace(/\bclause\s+clause\b/ig, 'clause'); }
+  /* 29.9.1 (his screenshot 21 Dec 2026, 4:27 PM, JK-REV-INC/2026/305944: "Income not added automatically in the remarks": the side by side showed
+   * Rs 90,000 for the BCG, the NT and the certificate, the remark said "income Rs [amount]"; the figure came only with the server's answer, which
+   * can come after his tap): the certificate box on the page first, then what the reports said (the NT, the Patwari, any stage), then the
+   * application; the Patwari's and the NT's own drafts keep their blank (the figure is theirs to report) */
+  function incRep(F) { if (F && F._inc) return Number(F._inc); var L = ((F && F._rd && F._rd.rmk) || []).slice().reverse();
+    var f = function (re) { var x = L.find(function (y) { return (!re || re.test(y.stage || '')) && y.fig && digits(y.fig.inc); }); return x ? digits(x.fig.inc) : null; };
+    return f(/naib/i) || f(/patwari/i) || f(null) || null; }
+  function incNow(F) { var v = null; try { var i = byLabel(/^Annual Income\s*\(\s*in\s*(₹|rs)/i, 'input'); v = (i && digits(i.el.value)) || digits(certFigs().inc); } catch (e) {}
+    return v || incRep(F) || digits(((F && F._rd && F._rd.app) || {}).inc) || null; }
+  function incFor(F) { var p = F && F.me && F.me.part; return p === 'teh' || p === 'da' ? incNow(F) : F && F._inc ? Number(F._inc) : null; }
+  /** a remark Daftr wrote before the figure was known: its "Rs [amount]" gets the figure (the Tehsildar's and the BCG's only) */
+  function incLate() { try { var p = F && F.me && F.me.part; if (p !== 'teh' && p !== 'da') return; var el = remarkBox(p); if (!el || !/Rs \[amount\]/.test(el.value || '')) return;
+    var v = incNow(F); if (!v) return; setVal(el, String(el.value).replace(/Rs \[amount\]/g, 'Rs ' + Number(v).toLocaleString('en-IN'))); boxCheck(el); } catch (e) {} }
   /** 29.9.0 "No. 4878/6-1/PSD dated 25/11/2026 (no adverse information)": the SHO's report as the BCG's remark cites it; blanks for the BCG to fill */
   function shoTxt(bare) { var o = F && F._sho; if (!o || !o.no) return 'No. [No.] dated [date]'; return 'No. ' + o.no + ' dated ' + (o.dt || '[date]') + (!bare && o.adv === 'none' ? ' (no adverse information)' : ''); }
   var relOf = function (s) { s = String(s || ''); return /daughter|d\/o/i.test(s) ? 'D/o' : /wife|w\/o/i.test(s) ? 'W/o' : /son|s\/o/i.test(s) ? 'S/o' : '[S/o, D/o or W/o]'; };
@@ -604,8 +713,8 @@ function daftrPanel(T) {
     try { F = await T.srv('file', { portal: 'js', app_no: APP, task: task, log: 1 }); } catch (e) { bar(APP, e.message); return; }
     drawBar(); render();
     /* the remarks of every stage, then the checks (copy, income, name) on the server too */
-    try { var D = await readFile(APP); F._rd = D; render(); try { boxCheck(remarkBox(F.me.part)); } catch (e0) {} if (D.rmk.length || D.app.name || (D.dg && D.dg.rows)) { var r = await T.srv('rmk', chkBody(APP, D, certNow()));
-      F.flags = r.flags || F.flags; F._incs = r.inc || {}; F._inc = (r.inc && (r.inc.N || r.inc.B)) || null; F._sho = r.sho || null; drawBar(); render(); } } catch (e) { F._rderr = e.message; render(); }
+    try { var D = await readFile(APP); F._rd = D; render(); incLate(); try { boxCheck(remarkBox(F.me.part)); } catch (e0) {} if (D.rmk.length || D.app.name || (D.dg && D.dg.rows)) { var r = await T.srv('rmk', chkBody(APP, D, certNow()));
+      F.flags = r.flags || F.flags; F._incs = r.inc || {}; F._inc = (r.inc && (r.inc.N || r.inc.B)) || null; F._sho = r.sho || null; drawBar(); render(); incLate(); } } catch (e) { F._rderr = e.message; render(); }
     watchBox();
   }
   var lastCert = function (D) { var x = ((D && D.rmk) || []).slice().reverse().find(function (y) { return y.cinc || y.cname; }); return x ? { inc: x.cinc, name: x.cname, father: x.cfather } : {}; };
@@ -647,7 +756,9 @@ function daftrPanel(T) {
   function prevRemarks() { return F && F._rd ? F._rd.rmk.filter(function (x) { return x.text && x.text.length > 30; }) : []; }
   function copyOf(t) { var P = prevRemarks(); for (var i = P.length - 1; i >= 0; i--) if (sim(t, P[i].text) >= 0.6) return P[i].stage; return ''; }
   var watched = null;
-  function watchBox() { var el = remarkBox(F.me.part); if (!el || el === watched) return; watched = el; var tm = 0;
+  /* 29.9.1 the income typed in the certificate box after Daftr wrote the remark fills its "Rs [amount]" */
+  var incW = 0; function watchInc() { if (incW) return; incW = 1; document.addEventListener('change', function (e) { var t = e.target; try { if (t && t.tagName === 'INPUT' && /income/i.test(labelFor(t))) incLate(); } catch (x) {} }, true); }
+  function watchBox() { watchInc(); var el = remarkBox(F.me.part); if (!el || el === watched) return; watched = el; var tm = 0;
     el.addEventListener('input', function () { clearTimeout(tm); tm = setTimeout(function () { boxCheck(el); }, 700); }); }
   function boxCheck(el) { if (!el) return; var c = copyOf(el.value), m = missRep(el.value).join(', ');
     if (c !== LOCAL.copy || m !== (LOCAL.miss || '')) { LOCAL.copy = c; LOCAL.miss = m; mark(el, c || m ? AMBER : GREEN); drawBar(); render(); } }
@@ -783,7 +894,7 @@ function daftrPanel(T) {
     var seen = (sp.length ? 'Seen: ' + sp.join('; ') + '.' : '') + (st.length ? (sp.length ? ' ' : '') + 'Conditions met: ' + st.join('; ') + '.' : '');
     /* his process, step 4: what the Patwari and the NT actually reported, from this file's own history and remarks */
     var R = pbReps(), rep = R.length ? (R.length === 1 ? 'Report seen: ' : 'Reports seen: ') + R.map(function (r) { return 'the ' + r.w + (r.at ? ' (' + r.at + ')' : '') + (r.say ? ', ' + r.say.toLowerCase() : ''); }).join('; ') + '.' : '';
-    var inc = /^(INC|EWS|IDC|DEP|RAS)$/.test(P.code) && F._inc ? 'Annual income as reported: Rs ' + Number(F._inc).toLocaleString('en-IN') + '.' : '';
+    var ir = /^(INC|EWS|IDC|DEP|RAS)$/.test(P.code) ? incRep(F) : null, inc = ir ? 'Annual income as reported: Rs ' + Number(ir).toLocaleString('en-IN') + '.' : '';
     /* 29.9.0 a character file: his BCG's own wording (21 Dec 2026), from the ticks: the SHO's report, the details against it, no adverse information */
     if (kind === 'putup' && P.ext) { var adv = on.some(function (x) { return /no adverse/i.test(x.t); }), mt = on.some(function (x) { return /as in the police report/i.test(x.t); });
       return fillDraft(['Application along with Aadhaar Card and report of SHO ' + shoTxt(true) + ' has been scrutinised.', mt ? '{name} {rel} {father} R/o {village}, Tehsil {tehsil}, corresponds with the police report.' : '[Name, parentage and address against the police report].',
@@ -853,15 +964,23 @@ function daftrPanel(T) {
    * Revert, send back and reject ask the reasons first (his idea 5). Daftr never presses Submit or signs. */
   function lab(el) { var l = el && el.id ? document.querySelector('label[for="' + el.id + '"]') : null; return (txt(l) || (el && el.value) || '').replace(/\*/g, '').trim(); }
   var RANK = { ph: 1, gq: 2, nt: 3, da: 4, teh: 5 };
-  function kindOf(part, al, tl) { var s2 = (al + ' ' + tl).toLowerCase(), t = String(tl).toLowerCase();
+  /* 29.9.1 (his screenshot 21 Dec 2026, 4:32 PM, Legal Heir JK-REV-LHC/2026/21774: the form had only "Forward to Dealing Assistant", and Daftr
+   * wrote the Issue remark, "... Approved for issue"): where the file goes is in the task, or, with no task, in the action itself; a Tehsildar's
+   * form with no "Issue Certificate" or "Pool" (his maps, 21 Dec: Legal Heir, a bulk domicile form, the SC form with "Forward to Dealing
+   * Assistant" and "Reject") is where he marks a new file to the BCG ('mark', his own words "Process under rules"); a file sent on to the ACR,
+   * SDM or ADC (the DC form) is recommended to them, not approved ('up') */
+  function marking() { var A = [].slice.call(document.querySelectorAll('input[type=radio][data-type=action]')); return A.length > 0 && !A.some(function (a) { return /issue|pool/i.test(lab(a)); }); }
+  function kindOf(part, al, tl) { var s2 = (al + ' ' + tl).toLowerCase(), t = String(tl || al).toLowerCase();
     if (/reject/.test(s2)) return part === 'ph' ? 'not' : 'rej'; if (/edit/.test(s2)) return 'back'; if (/issue certificate|pool|bulk/.test(s2)) return 'issue';
-    var to = /patwari/.test(t) ? 1 : /girdawar|kanungo/.test(t) ? 2 : /naib/.test(t) ? 3 : /dealing/.test(t) ? 4 : /issuing|tehsildar/.test(t) ? 5 : 0;
+    if (part === 'teh' && /\b(acr|sdm|adc|sub[\s-]*divisional|additional deputy|deputy commissioner)\b/.test(t)) return 'up';
+    var to = /patwari/.test(t) ? 1 : /girdawar|kanungo/.test(t) ? 2 : /naib/.test(t) ? 3 : /dealing/.test(t) ? 4 : /issuing|tehsildar/.test(t) ? 5 : 0, mk = part === 'teh' && marking();
+    if (mk && (to === 4 || to === 5 || !to)) return 'mark';
     if (to && RANK[part] && to < RANK[part]) return part === 'teh' ? (to === 3 ? 'ntv' : to === 4 ? 'back' : 'revert') : 'back';
     return part === 'da' ? 'putup' : part === 'teh' ? 'issue' : 'rec'; }
   function options() { var A = [].slice.call(document.querySelectorAll('input[type=radio][data-type=action]')).filter(function (a) { return !a.disabled; }), Tk = [].slice.call(document.querySelectorAll('input[type=radio][data-type=task]')), out = [], part = F.me.part;
     A.forEach(function (a) { var al = lab(a); if (/forward/i.test(al) && Tk.length) Tk.forEach(function (t) { out.push({ a: a, t: t, label: 'Forward to ' + lab(t), kind: kindOf(part, al, lab(t)) }); });
       else out.push({ a: a, t: null, label: al, kind: kindOf(part, al, '') }); });
-    var w = { issue: 0, putup: 0, rec: 0, rej: 2, not: 2, back: 3, ntv: 3, revert: 3 }; return out.sort(function (x, y) { return (w[x.kind] || 1) - (w[y.kind] || 1); }); }
+    var w = { issue: 0, putup: 0, rec: 0, mark: 0, up: 0, rej: 2, not: 2, back: 3, ntv: 3, revert: 3 }; return out.sort(function (x, y) { return (w[x.kind] || 1) - (w[y.kind] || 1); }); }
   var OPTS = [];
   /* the reasons (his idea 5): a list by where the file goes; the ones Daftr's flags point to are ticked first */
   var RSN = {
@@ -889,7 +1008,7 @@ function daftrPanel(T) {
         L.map(function (r, i) { return '<label class="rs"><input type="checkbox" data-rs="' + i + '"' + (r.on ? ' checked' : '') + '> ' + esc(r.t) + '</label>'; }).join('') +
         '<label class="rs">Other: <input type="text" id="rso" placeholder="your own reason"></label><button class="s" id="rsgo">Tick on the form and write the remark</button><button id="rsx">Back</button></div>'; }
     return '<div class="sec"><h4>Your decision</h4><div class="hi">As on this JanSugam form. A tap ticks it on the form and writes the remark' + ((F.drafts || []).length ? ' from ' + (F.drafts.some(function (d) { return d.usual; }) ? 'your usual remarks and ' : '') + 'the approved drafts' : '') + '. You check, then press Submit' + (F.me.part === 'teh' ? ' and sign' : '') + ' yourself.</div>' +
-      OPTS.map(function (o, i) { return '<button class="' + (o.kind === 'issue' || o.kind === 'putup' || o.kind === 'rec' ? 's' : red[o.kind] ? 'rj' : '') + ' dc" data-dc="' + i + '">' + esc(o.label) + (F.me.part === 'teh' && RSN[o.kind] ? ' …' : '') + '</button>'; }).join('') + '</div>'; }
+      OPTS.map(function (o, i) { return '<button class="' + (/^(issue|putup|rec|mark|up)$/.test(o.kind) ? 's' : red[o.kind] ? 'rj' : '') + ' dc" data-dc="' + i + '">' + esc(o.label) + (F.me.part === 'teh' && RSN[o.kind] ? ' …' : '') + '</button>'; }).join('') + '</div>'; }
   function tick(el) { if (!el) return false; if (!el.checked) el.click(); if (!el.checked) { el.checked = true; ['click', 'change'].forEach(function (t) { el.dispatchEvent(new Event(t, { bubbles: true })); }); } return el.checked; }
   async function decide(o, text, rs) {
     var did = [], you = []; if (!tick(o.a)) throw new Error('Daftr could not tick "' + lab(o.a) + '". Tick it on the form.'); did.push(lab(o.a)); await sleep(350);
@@ -905,12 +1024,12 @@ function daftrPanel(T) {
     /* 29.9.0 (his question 21 Dec 2026, 2:21 PM: "while issuing files as bulk issuance, what remarks should be there. As this remark will be there
      * for all the files"): on the bulk form, one remark that is true of every file, and only when Daftr cleared all of them */
     var bf = KIND === 'bform', B0 = LOCAL.bulk || {}, bk = bf && /issue/.test(o.kind);
-    var d = text ? null : bf ? (bk && B0.ok ? drafts().filter(function (x) { return x.kind === 'bulk'; })[0] || null : null) : (F.drafts || []).find(function (x) { return x.kind === o.kind; }), el = remarkBox(F.me.part);
+    var d = text ? null : bf ? (bk ? (B0.ok ? drafts().filter(function (x) { return x.kind === 'bulk'; })[0] || null : null) : o.kind === 'mark' ? drafts().filter(function (x) { return x.kind === 'mark'; })[0] || null : null) : (F.drafts || []).find(function (x) { return x.kind === o.kind; }), el = remarkBox(F.me.part);
     if (text && el) { putIn(el, text); did.push('the remark from your reasons'); }
     else if (d && el) { putIn(el, fillDraft(d.text, F)); boxCheck(el); did.push('the remark: ' + d.title + (d.ok ? '' : ' (draft not approved yet)')); if (/\[/.test(fillDraft(d.text, F))) you.push('the blanks in [ ] in the remark'); }
     else if (el) you.push(bf ? (bk && B0.bad ? 'the remark, after you take off the ' + B0.bad + ' file' + (B0.bad > 1 ? 's' : '') + ' not cleared in Daftr' : 'one remark that fits all ' + (B0.n || BAPPS.length) + ' files') : 'the remark (no approved draft for this choice)');
     LOCAL.dec = { kind: o.kind, i: OPTS.indexOf(o), rs: rs || null };
-    if (F.me.part === 'teh' && KIND === 'form') { try { var ok = /issue/.test(o.kind) ? ((F.flags || []).length ? 'X' : 'Y') : 'N'; var r = await T.srv('scr', { app_no: APP, ok: ok, note: ok === 'X' ? 'Issue anyway' : o.label }); F.scr = { ok: r.ok, at: new Date().toISOString().slice(0, 16).replace('T', ' ') }; } catch (e) {} }
+    if (F.me.part === 'teh' && KIND === 'form' && o.kind !== 'mark') { try { var ok = /issue/.test(o.kind) ? ((F.flags || []).length ? 'X' : 'Y') : 'N'; var r = await T.srv('scr', { app_no: APP, ok: ok, note: ok === 'X' ? 'Issue anyway' : o.label }); F.scr = { ok: r.ok, at: new Date().toISOString().slice(0, 16).replace('T', ' ') }; } catch (e) {} }
     var sb = document.getElementById('SubmitButton'); if (sb) { mark(sb, GREEN); }
     tog(false); bar(o.label + ': filled', 'Ticked ' + did.slice(0, o.t ? 2 : 1).join(', ') + (el && (text || d) ? ' and wrote the remark' : '') + '. ' + (you.length ? 'Yours to do: ' + you.join('; ') + '. ' : '') + 'Check, then press Submit' + (F.me.part === 'teh' ? ' and sign.' : '.'), [chip('Not submitted yet', 'a')]);
     try { (el && you.length ? el : sb || el).scrollIntoView({ block: 'center' }); } catch (e) {}
@@ -926,7 +1045,7 @@ function daftrPanel(T) {
   }
   /* drafts (boards 19, 26): approved by the Tehsildar, typed into the portal's own box */
   var DR = 0;
-  function drafts() { var L = F.drafts || []; if (KIND === 'bform') return L.filter(function (d) { return !d.kind || d.kind === 'bulk'; });   // 29.9.0 the bulk form: only remarks true of every file
+  function drafts() { var L = F.drafts || []; if (KIND === 'bform') { var bk = marking() ? 'mark' : 'bulk'; return L.filter(function (d) { return !d.kind || d.kind === bk; }); }   // 29.9.0 the bulk form: only remarks true of every file
     L = L.filter(function (d) { return d.kind !== 'bulk'; }); if (F.me.part === 'ph') return L; var O = options(); if (!O.length) return L; var K = {}; O.forEach(function (o) { K[o.kind] = 1; });
     return L.filter(function (d) { return !d.kind || K[d.kind]; }); }
   function drPart() { var L = drafts(); if (!L.length) return '<div class="sec"><h4>Daftr drafts</h4><div class="n b">No approved draft for your post yet. Write your own in the box' + (F.me.teh ? '. Approve drafts in Daftr: Me, Daftr on the portals, Remark drafts.' : '.') + '</div></div>';
@@ -1044,9 +1163,11 @@ function daftrPanel(T) {
   async function bulkForm() { BAPPS = (txt(document.body).match(REF) || []).filter(function (x, i, A) { return A.indexOf(x) === i; }); if (!BAPPS.length) return; APP = BAPPS[0];
     var task = txt(document.querySelector('h4.shaded_div')).replace(/^Action to be Taken by\s*/i, ''); bar(BAPPS.length + ' applications', 'Daftr is checking them against your scrutiny');
     try { F = await T.srv('file', { portal: 'js', app_no: APP, task: task, log: 0 }); } catch (e) { bar(BAPPS.length + ' applications', e.message); return; }
-    var c = null; if (F.me.teh) { try { c = await T.srv('bulk', { apps: BAPPS }); } catch (e) {} }
-    var bad = c ? c.apps.filter(function (x) { return !x.ok; }) : []; LOCAL.bulk = { n: BAPPS.length, bad: bad.length, ok: !!c && !bad.length };
-    bar(BAPPS.length + ' applications on one form', c ? (bad.length ? bad.length + ' not cleared in Daftr: take them off before you Submit' : 'All ' + BAPPS.length + ' cleared in Daftr') : 'One remark for all of them', c ? [chip(bad.length ? bad.length + ' not cleared' : 'All clear', bad.length ? '' : 'g')] : []);
+    /* 29.9.1 (his bulk domicile form, 21 Dec 2026 4:34 PM: only "Forward to Dealing Assistant"): new files marked to the BCG are not
+     * checked against his scrutiny; they have not been scrutinised yet */
+    var mk = F.me.teh && marking(), c = null; if (F.me.teh && !mk) { try { c = await T.srv('bulk', { apps: BAPPS }); } catch (e) {} }
+    var bad = c ? c.apps.filter(function (x) { return !x.ok; }) : []; LOCAL.bulk = { n: BAPPS.length, bad: bad.length, ok: !!c && !bad.length, mark: mk };
+    bar(BAPPS.length + ' applications on one form', c ? (bad.length ? bad.length + ' not cleared in Daftr: take them off before you Submit' : 'All ' + BAPPS.length + ' cleared in Daftr') : mk ? 'New files to the Dealing Assistant: one remark for all of them' : 'One remark for all of them', c ? [chip(bad.length ? bad.length + ' not cleared' : 'All clear', bad.length ? '' : 'g')] : []);
     bad.forEach(function (x) { var el = findApp(x.app); if (el) mark(el, RED); });
     var H = [(c ? (bad.length ? '<div class="n r">' + bad.length + ' of ' + BAPPS.length + ' not cleared:</div><ul>' + bad.map(function (x) { return '<li><b>' + esc(x.app) + '</b>: ' + esc(x.why) + '</li>'; }).join('') + '</ul>' : '<div class="n g">All ' + BAPPS.length + ' are clean in Daftr: checked by the BCG or cleared by you.</div>') : ''), decPart(), drPart()];
     sheet(H.join('')); wireDec(); wireDr(); tog(true); }
