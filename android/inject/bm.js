@@ -409,8 +409,12 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
     var d0; try { d0 = await page(DEF); } catch (e) { return stopped('dashboard', e.message); }
     if (lost(d0)) return stopped('dashboard', 'Your Revenue Plus login has ended.');
     var F0 = d0.getElementById('form1'), ddl = d0.querySelector('select[name$="ddlServiceTypeTehsil"]'), rbl = d0.querySelector('input[name$="rblResultTypeTehsil"]'), vbtn = d0.querySelector('input[name$="btnResultTypeTehsil"]');
+    /* 29.9.0 (his map 21 Dec 2026, 11:53 AM): after login Revenue Plus opens Update Profile first; he went on with its Dashboard link. Daftr does the same. */
+    if ((!F0 || !ddl) && /updateprofile/i.test(String(d0.__url || ''))) { var dlk = [].filter.call(d0.querySelectorAll('a[href]'), function (a) { return /dashboard/i.test(txt(a)) && !/^\s*(javascript|#)/i.test(a.getAttribute('href')); })[0];
+      try { var d1 = await page(dlk ? new URL(dlk.getAttribute('href'), d0.__url || DEF).href : DEF); if (!lost(d1) && d1.getElementById('form1') && d1.querySelector('select[name$="ddlServiceTypeTehsil"]')) { d0 = d1; F0 = d0.getElementById('form1'); ddl = d0.querySelector('select[name$="ddlServiceTypeTehsil"]'); rbl = d0.querySelector('input[name$="rblResultTypeTehsil"]'); vbtn = d0.querySelector('input[name$="btnResultTypeTehsil"]'); } } catch (e) {} }
     if (!F0 || !ddl || !rbl || !vbtn) { var at0 = String(d0.__url || '').replace(/^https?:\/\/[^\/]+/, '').split('?')[0], nm0 = at0.split('/').pop() || at0, tl0 = String(d0.title || '').replace(/\s+/g, ' ').trim().slice(0, 40);   // 29.8.0 say where it landed (21 Dec 10:33 AM: not the dashboard)
-      return changed(/updateprofile/i.test(at0) ? 'the dashboard opened Update Profile (' + nm0 + ')' : 'dashboard: no Statistics form; it opened ' + nm0 + (tl0 ? ', "' + tl0 + '"' : '')); }
+      if (/updateprofile/i.test(at0)) { bye(); window.__drd = 0; return say('Open the Dashboard first', 'Revenue Plus opened Update Profile. Tap Dashboard on Revenue Plus, then tap ' + BTN + ' again.', null, 'warn'); }
+      return changed('dashboard: no Statistics form; it opened ' + nm0 + (tl0 ? ', "' + tl0 + '"' : '')); }
     /* the Applications Count grid */
     var grid = [], gt = d0.querySelector('table[id$="GridCountsAll"]');
     if (gt) { var hdr = [].map.call(gt.rows[0].cells, function (c) { return txt(c).toLowerCase(); }), col = function (re) { for (var i = 0; i < hdr.length; i++) if (re.test(hdr[i])) return i; return -1; };
@@ -530,4 +534,4 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
     }
   }
 };
-window.__daftrRdVer = "2.7.13";
+window.__daftrRdVer = "2.7.14";
