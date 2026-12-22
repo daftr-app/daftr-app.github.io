@@ -1,48 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
-<title>Pendency report: Seen</title>
-<!-- 29.10.0 the Seen link of one official in one pendency report (frozen 21 Dec 2026): opening it tells the office; no login.
-     It shows counts only: no names, no application numbers. -->
-<style>
-body{margin:0;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:#F3F5F8;color:#14202E}
-.hd{background:#0F2A4A;color:#fff;padding:14px 18px;font-weight:700;font-size:17px}
-main{max-width:520px;margin:0 auto;padding:16px}
-.cd{background:#fff;border:1px solid #E2E8F0;border-radius:12px;padding:18px;margin-top:4px}
-.ok{border-left:6px solid #15803D}.er{border-left:6px solid #B42318}
-h1{font-size:20px;line-height:1.3;margin:0 0 8px}p{margin:8px 0}.mu{color:#475569;font-size:14px}
-.hi{background:#F3F4F6;border-radius:8px;padding:10px 12px;margin-top:12px}
-.n{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.n span{padding:4px 9px;border-radius:6px;font-size:13px;font-weight:700;background:#EEF2F7;color:#334155}
-.n .x{background:#B42318;color:#fff}.n .d0{background:#FEE2E2;color:#991B1B}.n .d1{background:#FFEDD5;color:#9A3412}.n .d2{background:#FEF3C7;color:#92400E}.n .h{background:#FEF9C3;color:#713F12}
-</style></head>
-<body><div class="hd">Daftr</div><main><div class="cd" id="m"><p>Telling the office that you have seen the list...</p></div></main>
-<script>
-(function () {
-  var API = 'https://marfrhiuaemazhyegity.supabase.co/functions/v1/api', box = document.getElementById('m');
-  var code = String((location.search || '').replace(/^\?/, '').split('&')[0] || (location.hash || '').replace(/^#/, '')).toUpperCase().replace(/[^A-Z0-9]/g, '');
-  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
-  var hm = function (s) { if (!s) return ''; var h = Number(s.slice(11, 13)); return ((h % 12) || 12) + ':' + s.slice(14, 16) + (h < 12 ? ' AM' : ' PM'); };
-  var dmy = function (s) { return s ? s.slice(8, 10) + '-' + s.slice(5, 7) + '-' + s.slice(0, 4) : ''; };
-  var pl = function (n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); };
-  var bad = function (t, m) { box.className = 'cd er'; box.innerHTML = '<h1>' + esc(t) + '</h1><p>' + esc(m) + '</p><div class="hi">Link kaam nahin kiya. Office se report dobara maangein.</div>'; };
-  if (!/^[A-HJKMNP-Z2-9]{8}$/.test(code)) return bad('This link is not complete', 'Open the Seen link again from your pendency report (the PDF or the WhatsApp message).');
-  fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ action: 'st29Seen', c: code }) }).then(function (r) { return r.json(); }).then(function (r) {
-    if (!r || r.ok === false) return bad('This link did not work', (r && r.error) || 'Ask the office for the report again.');
-    var s = r.sum || {}, chips = [];
-    if (s.pend) chips.push('<span>' + esc(pl(s.pend, 'file')) + ' pending</span>');
-    if (s.x) chips.push('<span class="x">' + s.x + ' crossed the PSGA timeline</span>');
-    if (s.d0) chips.push('<span class="d0">' + s.d0 + ' due today</span>');
-    if (s.d1) chips.push('<span class="d1">' + s.d1 + ' due tomorrow</span>');
-    if (s.d2) chips.push('<span class="d2">' + s.d2 + ' due in 2 days</span>');
-    if (s.h) chips.push('<span class="h">' + s.h + ' with half the time gone</span>');
-    if (s.cl) chips.push('<span class="x">Crossed list: ' + esc(pl(s.cl, 'file')) + '</span>');
-    box.className = 'cd ok';
-    box.innerHTML = '<h1>Thank you. The office knows you have seen it.</h1>' +
-      '<p>Pendency report ' + esc(String(r.serial || '').replace(/^[A-Z]{2,4}\/(?=PR\/)/, '')) + ' of the Office of the Tehsildar, ' + esc(r.office || '') + (r.at ? ', ' + esc(dmy(r.at.slice(0, 10)) + ' ' + hm(r.at)) : '') + '.</p>' +
-      '<p class="mu">' + (r.first ? 'Seen at ' : 'You first opened it at ') + esc(hm(r.seen_at)) + (r.seen_at && r.seen_at.slice(0, 10) !== (r.at || '').slice(0, 10) ? ' on ' + esc(dmy(r.seen_at.slice(0, 10))) : '') + '.</p>' +
-      (chips.length ? '<p><b>Your part of the list</b></p><div class="n">' + chips.join('') + '</div>' : '') +
-      '<div class="hi">Shukriya. Office ko pata chal gaya hai ki aapne list dekh li hai. Ab files par aaj hi kaam karein.</div>' +
-      '<p class="mu">No login was needed. You can close this page.</p>';
-  }).catch(function () { bad('Could not reach the office server', 'Check the internet and open the link again.'); });
-})();
-</script>
-</body></html>
+<title>Link no longer needed</title>
+<!-- 29.11.0 the Seen links of the 29.10 pendency reports were removed; links already shared open this page. It calls nothing. -->
+<style>body{margin:0;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:#F3F5F8;color:#14202E}main{max-width:520px;margin:0 auto;padding:16px}div{background:#fff;border:1px solid #E2E8F0;border-radius:12px;padding:18px}h1{font-size:20px;line-height:1.3;margin:0 0 8px}p{margin:8px 0}</style></head>
+<body><main><div><h1>This link is no longer needed</h1><p>You do not have to do anything here. Please act on the files listed under your name in the latest pendency report.</p></div></main></body></html>

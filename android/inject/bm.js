@@ -78,6 +78,8 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
   var parse = function (t) { return new DOMParser().parseFromString(t, 'text/html'); }, txt = function (n) { return n ? String(n.textContent || '').replace(/\s+/g, ' ').trim() : ''; };
   var MON = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
   var dt = function (s) { s = String(s || ''); var m = s.match(/(\d{1,2})\s+([A-Za-z]{3})[a-z]*\s+(\d{4})/); if (m && MON[m[2].toLowerCase()]) return m[3] + '-' + pad(MON[m[2].toLowerCase()]) + '-' + pad(m[1]); m = s.match(/(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/); return m ? m[3] + '-' + pad(m[2]) + '-' + pad(m[1]) : ''; };
+  /* 29.11.0 Revenue Plus writes "Application Date / Resubmit Date" in one cell: the second date, when there is one */
+  var rsub = function (s) { var p = String(s || '').split(/\s+\/\s*|\/\s+/), a = dt(p[0]), b = p.length > 1 ? dt(p[p.length - 1]) : ''; return b && b !== a ? b : ''; };
   var post = function (url, P) { var body = Array.isArray(P) ? new URLSearchParams(P.map(function (x) { return [x[0], x[1]]; })) : new URLSearchParams(P);
     return fetch(url, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body.toString() }).then(function (r) { if (!r.ok) throw new Error(PORTAL + ' answered ' + r.status); return r.text().then(function (t) { return { t: t, url: r.url }; }); }); };
   /** a form as the browser would send it (no button unless named) */
@@ -444,7 +446,7 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
       if (ix.app_no < 0) return null;
       [].slice.call(tbl.rows, 1).forEach(function (tr) { var c = tr.cells; if (c.length < 4) return; var g = function (k) { return ix[k] >= 0 && c[ix[k]] ? txt(c[ix[k]]) : ''; }, no = g('app_no'); if (!/^[A-Za-z0-9][A-Za-z0-9\/-]{3,}$/.test(no)) return;
         var dpc = ix.days >= 0 ? c[ix.days] : null, bg = dpc ? String(dpc.getAttribute('style') || '').toLowerCase() : '', btn = tr.querySelector('input[name$="btnProcessApplication"]');
-        out.push({ app_no: no, name: g('name'), mobile: g('mobile'), village: g('village'), khasra: g('khasra'), purpose: g('purpose'), applied: dt(g('applied')), reverts: num(g('reverts')), days: num(g('days')), by: g('by'), due: dt(g('due')), svc: sv.v, svc_name: sv.name, st: st.toUpperCase(), blue: /background-color:\s*blue/.test(bg), btn: btn ? btn.name : '' }); }); return out; };
+        out.push({ app_no: no, name: g('name'), mobile: g('mobile'), village: g('village'), khasra: g('khasra'), purpose: g('purpose'), applied: dt(g('applied')), resub: rsub(g('applied')), reverts: num(g('reverts')), days: num(g('days')), by: g('by'), due: dt(g('due')), svc: sv.v, svc_name: sv.name, st: st.toUpperCase(), blue: /background-color:\s*blue/.test(bg), btn: btn ? btn.name : '' }); }); return out; };
     var all = [], seenA = {}, gaps = [], forward = [], fwdLog = [], fwdOk = 0, fwdNo = 0, sts = KIND === 'year' ? ['p', 'd', 'r'] : ['p'];
     for (var si = 0; si < SVC.length && !stop; si++) { var sv = SVC[si];
       for (var k = 0; k < sts.length && !stop; k++) { say(KIND === 'year' ? 'Reading this year' : 'Reading Revenue Plus', 'Service ' + (si + 1) + ' of ' + SVC.length + ': ' + sv.name + (KIND === 'year' ? ' (' + { p: 'pending', d: 'disposed', r: 'reverted' }[sts[k]] + ')' : ''), 5 + 70 * si / SVC.length);
@@ -562,4 +564,4 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
     }
   }
 };
-window.__daftrRdVer = "2.7.18";
+window.__daftrRdVer = "2.7.19";
