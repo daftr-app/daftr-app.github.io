@@ -640,6 +640,8 @@ function daftrPanel(T) {
     if (document.querySelector('input[type=password]')) return 'login';
     var ta = [].slice.call(document.querySelectorAll('textarea')).filter(vis);
     if (PORTAL === 'rp') return document.getElementById('ContentPlaceHolder1_txtKhewatNoPt') ? 'fard' : ta.length ? 'form' : 'other';
+    /* 29.10.2 AAS's appeal page: its reply boxes are one-line boxes in the Reply Details table, not textareas */
+    if (PORTAL === 'aas' && (document.getElementById('tblReplyDetails') || /\/Home_DO\.aspx$/i.test(location.pathname))) return 'form';
     return ta.length ? 'form' : 'other';
   }
 
@@ -799,7 +801,12 @@ function daftrPanel(T) {
   /** "clause 1(b) (Child of a PRC holder)": the clause as a remark names it */
   function clauseTxt() { var c = clauseNow(); if (!c) return ''; var S = null; try { S = pbNow(); } catch (e) {} var n = clNorm(c) || c;
     return 'clause ' + n + (S && S.C && S.cl === n ? ' (' + S.C.l + ')' : ''); }
-  function putIn(el, text) { if (!el) return false; setVal(el, text); mark(el, GREEN); try { el.scrollIntoView({ block: 'center' }); el.focus(); var i = text.indexOf('['), j = text.indexOf(']', i); if (i >= 0 && j > i) el.setSelectionRange(i, j + 1); } catch (e) {} return true; }
+  /* 29.10.2 (his AAS reply refused on 22 Dec 2026: "keep in mind the length of the remarks"). A box with a limit (maxlength)
+   * that is shorter than Daftr's text is filled and marked amber with a note, never cut short. RCCMS and Revenue Plus
+   * (ASP.NET) refuse a whole page when a box has "<" before a letter: a space goes in between. */
+  function putIn(el, text) { if (!el) return false; text = String(text == null ? '' : text); if (PORTAL === 'rc' || PORTAL === 'rp') text = text.replace(/<(?=[A-Za-z!\/?])/g, '< ');
+    var lim = el.maxLength > 0 && text.length > el.maxLength ? el.maxLength : 0; putIn2(el, text); if (lim) { mark(el, AMBER); note('a', 'Too long for this box: ' + text.length + ' characters, it takes ' + lim + '. Shorten it here before you Submit.'); } return true; }
+  function putIn2(el, text) { setVal(el, text); mark(el, GREEN); try { el.scrollIntoView({ block: 'center' }); el.focus(); var i = text.indexOf('['), j = text.indexOf(']', i); if (i >= 0 && j > i) el.setSelectionRange(i, j + 1); } catch (e) {} return true; }
 
   /* ---------- the strip ---------- */
   var F = null, APP = '', KIND = '', LOCAL = { copy: '', det: [] };
@@ -810,7 +817,7 @@ function daftrPanel(T) {
     var c = s.lim ? (s.late ? 'your step limit ' + pl(s.lim, 'day') + ', crossed by ' + pl(s.held - s.lim, 'day') : 'your step limit ' + pl(s.lim, 'day')) : '';
     return [a, b, c].filter(Boolean).join(' · '); }
   function chipsOf(F) { var C = (F.flags || []).map(function (f) { return chip((F.flagw && F.flagw[f.kind]) || f.kind, f.kind === 'copy' || f.kind === 'docs' ? 'a' : ''); });
-    if (LOCAL.copy) C.unshift(chip('Remark copied', 'a')); if (LOCAL.cmis) C.unshift(chip('Clause not as applied', 'a')); if (F.strip && F.strip.past) C.unshift(chip('Past PSGA due date')); else if (F.strip && F.strip.late) C.unshift(chip('Step over', 'a'));
+    if (LOCAL.long) C.unshift(chip('Too long for the box', 'a')); if (LOCAL.copy) C.unshift(chip('Remark copied', 'a')); if (LOCAL.cmis) C.unshift(chip('Clause not as applied', 'a')); if (F.strip && F.strip.past) C.unshift(chip('Past PSGA due date')); else if (F.strip && F.strip.late) C.unshift(chip('Step over', 'a'));
     if (F.scr && (F.scr.ok === 'Y' || F.scr.ok === 'X')) C.push(chip('Scrutinised', 'g')); return C; }
   function drawBar() { var s = F && F.strip; bar((s && s.svc_name || PNAME + ' file') + (APP ? ' · ' + APP.split('/').pop() : ''), stripLine(s), F ? chipsOf(F) : []); }
 
@@ -880,8 +887,8 @@ function daftrPanel(T) {
     el.addEventListener('input', function () { clearTimeout(tm); tm = setTimeout(function () { boxCheck(el); }, 700); }); }
   /** 29.9.3 the clause a domicile remark names, against the clause of the application ("1(b)|7"); '' when they agree or either is not known */
   function clMiss(v) { try { if (codeNow() !== 'DOM') return ''; var a = clNorm(clauseOf()); if (!a) return ''; var m = String(v || '').match(/\bclause\s*[-:.]?\s*([12]\s*\(\s*[ab]\s*\)|[1-7](?!\d))/i), r = m ? clNorm('clause ' + m[1]) : ''; return r && r !== a ? r + '|' + a : ''; } catch (e) { return ''; } }
-  function boxCheck(el) { if (!el) return; var c = copyOf(el.value), m = missRep(el.value).join(', '), q = clMiss(el.value);
-    if (c !== LOCAL.copy || m !== (LOCAL.miss || '') || q !== (LOCAL.cmis || '')) { LOCAL.copy = c; LOCAL.miss = m; LOCAL.cmis = q; mark(el, c || m || q ? AMBER : GREEN); drawBar(); render(); } }
+  function boxCheck(el) { if (!el) return; var c = copyOf(el.value), m = missRep(el.value).join(', '), q = clMiss(el.value), lg = el.maxLength > 0 && el.value.length > el.maxLength ? el.value.length + '|' + el.maxLength : '';
+    if (c !== LOCAL.copy || m !== (LOCAL.miss || '') || q !== (LOCAL.cmis || '') || lg !== (LOCAL.long || '')) { LOCAL.copy = c; LOCAL.miss = m; LOCAL.cmis = q; LOCAL.long = lg; mark(el, c || m || q || lg ? AMBER : GREEN); drawBar(); render(); } }
   /* Submit: what is in the box goes to Daftr on the next page (the portal leaves this page at once) */
   document.addEventListener('click', function (e) { var b = e.target && e.target.closest && e.target.closest('#SubmitButton,input[type=submit],button[type=submit]'); if (!b || (KIND !== 'form' && KIND !== 'bform') || PORTAL !== 'js' || !F) return;
     var el = remarkBox(F.me.part), t = el ? String(el.value || '').trim() : '', s = histSrc(), c = certNow(), D = F._rd, ac = checkedLab('action'), tk = checkedLab('task'), k = ac ? kindOf(F.me.part, ac, tk) : '';
@@ -896,6 +903,7 @@ function daftrPanel(T) {
     if (!part) { sheet('<div class="n b">Your post has no part on this form in Daftr.</div>'); return; }
     /* flags */
     var fl = (F.flags || []).map(function (f) { return '<li><b>' + esc((F.flagw && F.flagw[f.kind]) || f.kind) + ':</b> ' + esc(f.text) + '</li>'; });
+    if (LOCAL.long) fl.unshift('<li><b>Too long for the box:</b> ' + esc(LOCAL.long.split('|')[0]) + ' characters, the box takes ' + esc(LOCAL.long.split('|')[1]) + '. Shorten it before you Submit.</li>');
     if (LOCAL.cmis) fl.unshift('<li><b>Clause not as applied:</b> the remark says clause ' + esc(LOCAL.cmis.split('|')[0]) + ', the application says clause ' + esc(LOCAL.cmis.split('|')[1]) + '. Change the remark before you Submit.</li>');
     if (LOCAL.miss) fl.unshift('<li><b>Report not on this file:</b> the remark names the report of the ' + esc(LOCAL.miss.replace(/, ([^,]*)$/, ' and $1')) + ', but this file has no such stage on JanSugam. Change the remark before you Submit.</li>');
     if (LOCAL.copy) fl.unshift('<li><b>Remark copied:</b> this remark is the same as the ' + esc(short(LOCAL.copy)) + '\'s. Write what you checked yourself. If you Submit it as it is, Daftr flags it to the BCG and the Tehsildar.</li>');
@@ -1373,8 +1381,37 @@ function daftrPanel(T) {
   /* 29.5 the reply goes only into the form of its own appeal. On 19 Dec 2026 two approved replies went to other appeals:
    * the page showed several appeal nos. and the first draft found was offered. Now the appeal is the one named by the
    * box around the reply field; when Daftr cannot tell, it asks; a reply with a fault is never filled. */
+  /* 29.10.2 AAS's own appeal page (Home_DO.aspx; his photos of 22 Dec 2026). An appeal opens inside the page (no new page) and
+   * its Reply Details table has one row per direction, each with a one-line reply box and a date box. AAS's Submit sends every
+   * open row and needs both in each; it sends them as JSON inside a quoted string, so a straight quote, an apostrophe or a
+   * backslash breaks it ("Something went wrong"). Daftr fills the same reply, in AAS's characters, in every open row, and
+   * today's date where the date is empty. The open appeal is the one named after "Appeal Ref Id". */
+  var aasSafe = function (s) { return String(s == null ? '' : s).replace(/[\u0000-\u0008\u000B\u000E-\u001F\u007F]/g, '').replace(/[\u2013\u2014]/g, '-').replace(/\s+/g, ' ').trim()
+    .replace(/"([^"]*)"/g, '\u201C$1\u201D').replace(/"/g, '\u201D').replace(/'/g, '\u2019').replace(/\\/g, '/'); };
+  var today = function () { var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; }; return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); };
+  function aasRows() { var T = document.getElementById('tblReplyDetails'); if (!T) return [];
+    var L = [].slice.call(T.querySelectorAll('tr.savedata')); if (!L.length) L = [].slice.call(T.querySelectorAll('tr')).filter(function (tr) { return tr.querySelector('td input[type=date]'); });
+    return L.map(function (tr) { var t = [].find.call(tr.querySelectorAll('td input'), function (i) { return (!i.getAttribute('type') || i.type === 'text') && !i.disabled && !i.readOnly; }); return { t: t, d: tr.querySelector('input[type=date]') }; }).filter(function (x) { return !!x.t; }); }
+  function aasOpenNo() { var w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), n;
+    while ((n = w.nextNode())) { if (!/Appeal\s*Ref\.?\s*Id/i.test(n.nodeValue)) continue;
+      for (var el = n.parentNode, i = 0; el && el !== document.body && i < 6; el = el.parentNode, i++) { var m = txt(el).match(/Appeal\s*Ref\.?\s*Id\s*:?\s*(AAS\d*\s*\/\s*\d{3,})/i); if (m) return m[1].replace(/\s+/g, '').toUpperCase(); } }
+    return ''; }
+  var AASW = { sig: '', mo: null, t: 0 };
+  async function aasPage() {
+    var look = async function () { var no = aasOpenNo(), rows = aasRows(), sig = no + '|' + rows.length + '|' + rows.filter(function (x) { return !String(x.t.value || '').trim(); }).length; if (sig === AASW.sig) return; AASW.sig = sig;
+      if (!no) return;   // no appeal open yet
+      var r; try { r = await T.srv('aas', { nos: [no] }); } catch (e) { return; } if (aasOpenNo() !== no) return;
+      var x = (r.replies || []).find(function (y) { return norm(y.appeal) === norm(no); });
+      if (!rows.length) { bar('Appeal ' + no, 'No reply box open on this appeal: replied, or no direction yet.', x ? [chip(x.ok ? 'Approved in Daftr' : 'Draft in Daftr', x.ok ? 'g' : 'a')] : []); return; }
+      if (!x) { bar('Appeal ' + no, 'No reply for this appeal in Daftr yet', [chip('No reply', 'a')]); sheet('<div class="sec"><div class="n a">Daftr has no reply for this appeal yet. The BCG drafts it in Daftr (Auto Appeals) and the Tehsildar approves it.</div><button id="hd">Hide</button></div>'); on('#hd', function () { tog(false); }); return; }
+      aasOne(x, null, rows); };
+    await look();
+    if (!AASW.mo && window.MutationObserver) { AASW.mo = new MutationObserver(function (L) { if (host && L.every(function (m) { return host.contains(m.target); })) return; clearTimeout(AASW.t); AASW.t = setTimeout(function () { look().catch(function () {}); }, 700); });
+      AASW.mo.observe(document.body, { childList: true, subtree: true }); }
+  }
   async function aasForm() {
-    fmap(); var N = function (s) { return String(s || '').toUpperCase().replace(/\s+/g, ''); };
+    fmap(); if (document.getElementById('tblReplyDetails') || /\/Home_DO\.aspx$/i.test(location.pathname)) return aasPage();
+    var N = function (s) { return String(s || '').toUpperCase().replace(/\s+/g, ''); };
     /* the words of a box, each table cell apart (textContent runs cells together), never a reply box's own text */
     var words = function (n) { if (!n) return ''; var w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT), out = []; while (w.nextNode()) { var p = w.currentNode.parentNode; if (p && /^(TEXTAREA|SCRIPT|STYLE)$/.test(p.nodeName)) continue; out.push(w.currentNode.nodeValue); } return out.join(' ').replace(/\s+/g, ' ').trim(); };
     var apIn = function (el) { return words(el).match(/\bAAS\d*\s*\/\s*\d{3,}\b/gi) || []; }, uniq = function (A) { return A.filter(function (x, i, Z) { return Z.indexOf(x) === i; }); };
@@ -1392,13 +1429,20 @@ function daftrPanel(T) {
       L.map(function (y, i) { return '<button data-ap="' + i + '">' + esc(y.appeal + (y.ref ? ' · ' + y.ref : '')) + '</button>'; }).join('') + '<button id="hd">Hide</button></div>');
     on('[data-ap]', function (b) { aasOne(L[Number(b.getAttribute('data-ap'))], box); }); on('#hd', function () { tog(false); });
   }
-  function aasOne(x, box) {
-    var bad = x.bad || [], ok = x.ok && !bad.length;
+  function aasOne(x, box, rows) {
+    var bad = x.bad || [], ok = x.ok && !bad.length, text = aasSafe(x.text), mx = Number(x.max) || 900;
     bar('Reply to appeal ' + x.appeal, ok ? 'Drafted by ' + (x.by || 'the BCG') + ', approved by the Tehsildar' : bad.length ? 'This reply has a fault: not filled' : 'Draft not approved yet', [chip(ok ? 'Approved' : bad.length ? 'Fault' : 'Not approved', ok ? 'g' : 'a')]);
-    sheet('<div class="sec"><h4>Reply for Appeal No. ' + esc(x.appeal) + '</h4><div class="hi">Application ' + esc(x.ref || '') + '. Check the form shows the same appeal no.</div><div class="dr on"><div>' + esc(x.text) + '</div></div>' +
+    sheet('<div class="sec"><h4>Reply for Appeal No. ' + esc(x.appeal) + '</h4><div class="hi">Application ' + esc(x.ref || '') + '. Check the form shows the same appeal no.</div><div class="dr on"><div>' + esc(text) + '</div></div>' +
+      (text.length > mx ? '<div class="n a">' + text.length + ' characters: longer than ' + mx + '. AAS may refuse it: shorten it in Daftr (Auto Appeals) first.</div>' : '<div class="hi">' + text.length + ' characters.' + (rows && rows.length > 1 ? ' Goes into all ' + rows.length + ' reply rows of this appeal, with today\'s date.' : '') + '</div>') +
       (bad.length ? '<div class="n r">' + esc(bad.join(' ')) + ' Correct it in Daftr (Auto Appeals) and approve it again.</div>' : ok ? '<button class="s" id="fr">Fill from Daftr</button>' : '<div class="n a">The Tehsildar approves the reply in Daftr first: Auto Appeals.</div>') +
       '<button id="hd">Hide</button><div class="hi">Daftr types it into the reply box. You press Submit.</div></div>');
-    on('#fr', function () { var el = box || remarkBox(''); if (!putIn(el, x.text)) note('a', 'No reply box found on this page.'); else { bar('Filled: Appeal No. ' + x.appeal, 'Check the appeal no. on the form, then press Submit.', [chip('Filled', 'g')]); tog(false); } }); on('#hd', function () { tog(false); });
+    on('#fr', function () {
+      if (rows && rows.length) { var L = aasRows(); if (!L.length) L = rows; var had = 0, dt = 0;
+        L.forEach(function (r) { var v = String(r.t.value || '').trim(); if (v && v !== text) had++; setVal(r.t, text); mark(r.t, text.length > mx ? AMBER : GREEN); if (r.d && !r.d.value) { setVal(r.d, today()); mark(r.d, GREEN); dt++; } });
+        try { L[0].t.scrollIntoView({ block: 'center' }); } catch (e) {}
+        bar('Filled: Appeal No. ' + x.appeal, (L.length > 1 ? 'All ' + L.length + ' reply rows' : 'The reply row') + (dt ? ', with today\'s date' : '') + '. Check, then press Submit.', [chip('Filled', 'g')]);
+        if (had) note('b', 'What was typed in ' + (had > 1 ? had + ' rows' : 'a row') + ' before was replaced.'); else tog(false); return; }
+      var el = box || remarkBox(''); if (!putIn(el, text)) note('a', 'No reply box found on this page.'); else { bar('Filled: Appeal No. ' + x.appeal, 'Check the appeal no. on the form, then press Submit.', [chip('Filled', 'g')]); tog(false); } }); on('#hd', function () { tog(false); });
   }
   async function rcForm() {
     fmap(); var nos = (txt(document.body).match(/\b(?:[A-Z]{2,5}\/\d{1,6}\/\d{4}|RD\d{8,})\b/g) || []).filter(function (x, i, A) { return A.indexOf(x) === i; }).slice(0, 30); if (!nos.length) return;

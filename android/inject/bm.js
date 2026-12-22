@@ -562,4 +562,4 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
     }
   }
 };
-window.__daftrRdVer = "2.7.17";
+window.__daftrRdVer = "2.7.18";
