@@ -174,8 +174,12 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
   var dt = function (s) { s = String(s || ''); var m = s.match(/(\d{1,2})\s+([A-Za-z]{3})[a-z]*\s+(\d{4})/); if (m && MON[m[2].toLowerCase()]) return m[3] + '-' + pad(MON[m[2].toLowerCase()]) + '-' + pad(m[1]); m = s.match(/(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/); return m ? m[3] + '-' + pad(m[2]) + '-' + pad(m[1]) : ''; };
   /* 29.11.0 Revenue Plus writes "Application Date / Resubmit Date" in one cell: the second date, when there is one */
   var rsub = function (s) { var p = String(s || '').split(/\s+\/\s*|\/\s+/), a = dt(p[0]), b = p.length > 1 ? dt(p[p.length - 1]) : ''; return b && b !== a ? b : ''; };
-  var post = function (url, P) { var body = Array.isArray(P) ? new URLSearchParams(P.map(function (x) { return [x[0], x[1]]; })) : new URLSearchParams(P);
-    return fetch(url, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body.toString() }).then(function (r) { if (!r.ok) throw new Error(PORTAL + ' answered ' + r.status); return r.text().then(function (t) { return { t: t, url: r.url }; }); }); };
+  /* 30.0.1 (Pushpak, 1 Jan 2027: a reading stood 50 minutes): ms = give up after so long, for reading only; a form that acts is never cut short or sent twice */
+  var hung = 0, post = function (url, P, ms) { var ac = ms && window.AbortController ? new AbortController() : null, cut = false, tm = ac ? setTimeout(function () { cut = true; ac.abort(); }, ms) : 0, body = Array.isArray(P) ? new URLSearchParams(P.map(function (x) { return [x[0], x[1]]; })) : new URLSearchParams(P);
+    return fetch(url, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body.toString(), signal: ac ? ac.signal : undefined }).then(function (r) { if (!r.ok) throw new Error(PORTAL + ' answered ' + r.status); return r.text().then(function (t) { return { t: t, url: r.url }; }); })
+      .then(function (x) { clearTimeout(tm); hung = 0; return x; }, function (e) { clearTimeout(tm); if (cut) { hung++; throw new Error(PORTAL + ' did not answer'); } throw e; }); };
+  /** a page that is only read: 60 seconds, then once more */
+  var readP = async function (url, P) { var ms = Number(OPT.waitMs) || 60000; try { return await post(url, P, ms); } catch (e) { if (stop || / answered \d/.test(e.message)) throw e; await sleep(1500); return post(url, P, ms); } };
   /** a form as the browser would send it (no button unless named) */
   var formList = function (form) { var o = []; if (!form) return o; [].forEach.call(form.elements, function (e) { if (!e.name || e.disabled) return; var t = String(e.type || '').toLowerCase();
     if (/^(submit|button|image|file|reset)$/.test(t)) return; if ((t === 'checkbox' || t === 'radio') && !e.checked) return;
@@ -310,6 +314,12 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
     /* 25.2.0 applications behind auto appeals that Daftr does not have yet: one more look back, only those numbers are read */
     var FETCH = {}, fl = KIND === 'daily' ? (S.fetch || []) : []; fl.forEach(function (x) { FETCH[x.ref] = 1; });
     if (fl.length && !ONINBOX) { var f0 = fl.map(function (x) { return x.from; }).filter(Boolean).sort()[0]; var fd = f0 ? new Date(f0 + 'T00:00:00') : new Date(now.getFullYear(), 0, 1); fd.setDate(fd.getDate() - 3); if (fd < new Date(Date.now() - 89 * 864e5)) parts.push([fd, new Date()]); }
+    /* 30.0.1 the last 85 days are listed at every reading; the months before them once a day: their list is kept on this phone (numbers only, no name), so
+     * a second reading, or one that goes on after a logout, starts from it. Every open file is still read each time, old ones too */
+    var SLOW = 'JanSugam is not answering just now.', LK = 'daftrL1', LU = ymd(now) + '|' + uid, LC = {}, keptN = 0, near = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 84);
+    try { var l1 = JSON.parse(localStorage.getItem(LK) || 'null'); if (l1 && l1.u === LU) LC = l1.w || {}; else localStorage.removeItem(LK); } catch (x) {}
+    var keepL = function (k, L) { LC[k] = L.map(function (x) { return [x.id, x.ref, x.cb, x.task, x.applied]; }); try { localStorage.setItem(LK, JSON.stringify({ u: LU, w: LC })); } catch (x) { delete LC[k]; } };
+    var daySteps = function (a, b) { if (a >= near) return steps85(a, b); var o = steps85(near, b), e = new Date(near.getFullYear(), near.getMonth(), near.getDate() - 1); while (e >= a) { var q = new Date(e.getFullYear(), Math.floor(e.getMonth() / 3) * 3, 1); if (q < a) q = a; o.push([q, e, 0, 1]); e = new Date(q.getFullYear(), q.getMonth(), q.getDate() - 1); } return o; };
     var steps85 = function (a, b) { var o = [], d1 = new Date(a.getFullYear(), a.getMonth(), a.getDate()), end = new Date(b.getFullYear(), b.getMonth(), b.getDate());
       while (d1 <= end) { var y1 = new Date(d1.getFullYear(), 11, 31), e1 = y1 < end ? y1 : end, days = Math.round((e1 - d1) / 864e5) + 1, k = Math.ceil(days / 85);
         for (var i1 = 0; i1 < k; i1++) o.push([new Date(d1.getFullYear(), d1.getMonth(), d1.getDate() + Math.floor(days * i1 / k)), new Date(d1.getFullYear(), d1.getMonth(), d1.getDate() + Math.floor(days * (i1 + 1) / k) - 1), 0]);
@@ -339,7 +349,7 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
         var listRange = async function (fd, tdt, depth) {
           set('fromDate', dmy(fd)); set('toDate', dmy(tdt)); var got = 0, total = null, tpg = 1, mine = {};
           for (var p = 1; p <= tpg && p <= 200 && !stop; p++) { set('offSet', String((p - 1) * 50)); set('currentPage', String(p)); var body = {}; new FormData(F).forEach(function (v2, k2) { body[k2] = v2; }); Object.keys(OV).forEach(function (k3) { if (k3 in body || k3 === 'taskIdBox') body[k3] = OV[k3]; });
-            var html; try { html = (await post('wfpapprovedApplicationList.do', body)).t; } catch (e) { errs.push(s.name + ': ' + e.message); ok = false; return; }
+            var html; try { html = (await readP('wfpapprovedApplicationList.do', body)).t; } catch (e) { if (hung > 1) { lost = true; return; } errs.push(s.name + ': ' + e.message); ok = false; return; }
             var doc = parse(html); if (gone(doc)) { lost = true; return; }
             if (p === 1) { var mt = html.match(/var\s+totalNoOfRecord\s*=\s*'?(\d+)/), mp = html.match(/var\s+totalPages\s*=\s*'?(\d+)/); total = mt ? Number(mt[1]) : null; tpg = mp ? Math.max(1, Number(mp[1])) : 1; }
             var fresh = 0;
@@ -352,9 +362,11 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
           if (short && depth < 7 && tdt - fd >= 864e5) { var mid = new Date(fd.getTime() + Math.floor((tdt - fd) / 2 / 864e5) * 864e5); await listRange(fd, mid, depth + 1); if (stop || lost) return; await listRange(new Date(mid.getTime() + 864e5), tdt, depth + 1); return; }
           if (short && total != null) { errs.push(s.name + ': JanSugam shows ' + total + ', only ' + got + ' could be listed (' + dmy(fd) + ' to ' + dmy(tdt) + ')'); ok = false; } };
         /* 29.14.1 (his 1 Jan 2027, 0 listed): JanSugam gives no list at all for more than 3 months, so a long look back goes in even steps of 85 days or less, never across a year's end */
-        if (!parts[pi].w) parts[pi].w = KIND === 'year' || KIND === 'old' ? [[parts[pi][0], parts[pi][1], 1]] : steps85(parts[pi][0], parts[pi][1]);
-        for (var wi = 0; wi < parts[pi].w.length && !stop && !lost; wi++) { var wn = n; await listRange(parts[pi].w[wi][0], parts[pi].w[wi][1], 0); parts[pi].w[wi][2] = (parts[pi].w[wi][2] || 0) + (n - wn); }
-        if (lost) return stopped('Sent Applications', 'Your JanSugam login has ended.');
+        if (!parts[pi].w) parts[pi].w = KIND === 'year' || KIND === 'old' ? [[parts[pi][0], parts[pi][1], 1]] : daySteps(parts[pi][0], parts[pi][1]);
+        for (var wi = 0; wi < parts[pi].w.length && !stop && !lost; wi++) { var wn = n, w1 = parts[pi].w[wi], wk = w1[3] ? s.v + '|' + ymd(w1[0]) + '|' + ymd(w1[1]) : '', tn = todo.length;
+          if (wk && LC[wk]) { keptN++; LC[wk].forEach(function (x) { if (seenL[x[1]]) return; seenL[x[1]] = 1; n++; todo.push({ id: x[0], ref: x[1], cb: x[2], task: x[3], applied: x[4], svc: sid, svc_name: s.name }); }); }
+          else { await listRange(w1[0], w1[1], 0); if (wk && ok && !lost && !stop) keepL(wk, todo.slice(tn)); } parts[pi].w[wi][2] = (parts[pi].w[wi][2] || 0) + (n - wn); }
+        if (lost) return stopped('Sent Applications', hung > 1 ? SLOW : 'Your JanSugam login has ended.');
         if (!ok) complete = false; if (pi === 0 || KIND === 'year') svcs.push({ id: sid, name: s.name, n: n }); }
       if (stop) return;
       /* 29.14.1 a step of a month or more without one file of any service was refused, not empty: said aloud, and nothing is closed on its strength */
@@ -366,7 +378,7 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
         var q0 = parts[pi].o.q, nx0 = 0, e0 = 0, out0 = null, b0 = [], put0 = async function () { var b1 = b0; b0 = []; if (b1.length) await call({ action: 'rd25KOld', portal: PORTAL, q: q0, apps: b1 }); };
         var one0 = async function () { while (nx0 < need.length && !stop && !out0) { if (pageOld()) { out0 = 'again'; return; } var a0 = need[nx0++];
           say('Reading older applications', pn + 'Application ' + nx0 + ' of ' + need.length + (skipped ? ' (' + skipped + ' already in Daftr)' : '') + '\n' + a0.ref, 30 + 65 * nx0 / Math.max(1, need.length));
-          for (var t0r = 0; t0r < 2; t0r++) try { var p0 = { OWASP_CSRFTOKEN: tk, sentAppFlag: 'Y', appId: a0.id, loggedTaskId: a0.task }; p0[a0.id] = a0.cb; var d0r = parse((await post('viewApplicationDetailXML.do', p0)).t); if (gone(d0r)) { out0 = out0 || 'login'; return; } var o0 = detail(d0r);
+          for (var t0r = 0; t0r < 2; t0r++) try { var p0 = { OWASP_CSRFTOKEN: tk, sentAppFlag: 'Y', appId: a0.id, loggedTaskId: a0.task }; p0[a0.id] = a0.cb; var d0r = parse((await post('viewApplicationDetailXML.do', p0, 60000)).t); if (gone(d0r)) { out0 = out0 || 'login'; return; } var o0 = detail(d0r);
               if (o0.hist.length && (!o0.name || !o0.father || !o0.village)) await citizen(d0r, o0, form, tk, gone); if (!o0.hist.length) throw new Error('its history could not be read');
               gotHist++; b0.push({ ref: a0.ref, svc: a0.svc, svc_name: a0.svc_name, applied: o0.applied || a0.applied, due: o0.due || '', hist: o0.hist, name: o0.name || '', father: o0.father || '', village: o0.village || '' }); if (b0.length >= 25) await put0(); break; }
             catch (x0) { if (x0.daftr) { out0 = x0.message; return; } if (!t0r) { await sleep(1500); continue; } if (/Failed to fetch|NetworkError/i.test(x0.message)) { out0 = 'net'; return; } e0++; errs.push(a0.ref + ': ' + x0.message); } } };
@@ -375,14 +387,14 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
         var r0e = await call({ action: 'rd25KOld', portal: PORTAL, q: q0, end: 1, listed: todo.length, err: e0 + (complete ? 0 : 1) }); complete = true; quartersN++;
         if (r0e.next && !r0e.next.fin) { parts.push(qpart(r0e.next)); if (pageOld()) return reopen0(); } continue; }
       if (RR.on && need.length) { try { var hv = await call({ action: 'rr29KHave', refs: need.map(function (x) { return x.ref; }) }); RR.have = (hv && hv.have) || {}; } catch (e) { RR.on = false; } }   // 29.13.0
-      var flush = async function (last) { if (!batch.length && !last) return; var b = batch; batch = []; var r = await call({ action: 'rd25KJs', kind: KIND, part: last && KIND === 'daily' ? 0 : 1, apps: b, svcs: svcs, errs: last ? errs : [], complete: !!(last && KIND === 'daily' && complete && listed > 0), refs: last && KIND === 'daily' ? allRefs : [], from: ymd(parts[pi][0]), to: ymd(parts[pi][1]), inbox: null, ver: VER }); sentN += b.length; return r; };
+      var flush = async function (last) { if (!batch.length && !last) return; var b = batch; batch = []; var r = await call({ action: 'rd25KJs', kind: KIND, part: last && KIND === 'daily' ? 0 : 1, apps: b, svcs: svcs, errs: last ? errs : [], complete: !!(last && KIND === 'daily' && complete && listed > 0), refs: last && KIND === 'daily' ? allRefs : [], from: ymd(keptN && near > parts[pi][0] ? near : parts[pi][0]), to: ymd(parts[pi][1]), inbox: null, ver: VER }); sentN += b.length; return r; };
       for (var j2 = 0; j2 < need.length && !stop; j2++) { var a = need[j2]; say(KIND === 'year' ? 'Reading this year' : 'Reading JanSugam', pn + 'Application ' + (j2 + 1) + ' of ' + need.length + (skipped ? ' (' + skipped + ' already in Daftr)' : '') + '\n' + a.ref, 5 + (pi * 95 / parts.length) + (30 + 60 * j2 / Math.max(1, need.length)) / parts.length);
         var PP = { OWASP_CSRFTOKEN: tk, sentAppFlag: 'Y', appId: a.id, loggedTaskId: a.task }; PP[a.id] = a.cb;
-        try { var dd = parse((await post('viewApplicationDetailXML.do', PP)).t); if (gone(dd)) { await flush(false).catch(function () {}); return stopped('history ' + a.ref, 'Your JanSugam login has ended after ' + gotHist + ' histories.'); } var o = detail(dd);
+        try { var dd = parse((await readP('viewApplicationDetailXML.do', PP)).t); if (gone(dd)) { await flush(false).catch(function () {}); return stopped('history ' + a.ref, 'Your JanSugam login has ended after ' + gotHist + ' histories.'); } var o = detail(dd);
           if (o.hist.length && (!o.name || !o.village) && !NM[a.ref]) await citizen(dd, o, form, tk, gone);   // 29.13.1 also when the village is missing   // 25.8.0 daily and year read
           if (!o.hist.length) { errs.push(a.ref + ': its history could not be read'); complete = false; } else { gotHist++; batch.push({ ref: a.ref, app_id: a.id, svc: a.svc, svc_name: a.svc_name, applied: o.applied || a.applied, due: o.due || '', hist: o.hist, name: o.name || '', father: o.father || '', mobile: o.mobile || '', village: o.village || '' });
             var rw = await rrRead(a.ref, dd); if (rw === 'gone') { await flush(false).catch(function () {}); await rrFlush(); return stopped('history ' + a.ref, 'Your JanSugam login has ended after ' + gotHist + ' histories.'); } } }
-        catch (e) { errs.push(a.ref + ': ' + e.message); complete = false; if (/Failed to fetch|NetworkError/i.test(e.message)) { await flush(false).catch(function () {}); return stopped('history ' + a.ref, 'The internet dropped after ' + gotHist + ' histories.'); } }
+        catch (e) { errs.push(a.ref + ': ' + e.message); complete = false; if (hung > 1) { await flush(false).catch(function () {}); return stopped('history ' + a.ref, SLOW + ' ' + gotHist + ' files were read and kept.'); } if (/Failed to fetch|NetworkError/i.test(e.message)) { await flush(false).catch(function () {}); return stopped('history ' + a.ref, 'The internet dropped after ' + gotHist + ' histories.'); } }
         if (batch.length >= 60) { try { await flush(false); } catch (e) { return fail(e.message); } await rrFlush(); } await sleep(100); }
       if (stop) return;
       try { await flush(KIND === 'daily' && !isF); } catch (e) { return fail(e.message); }
@@ -783,4 +795,4 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
     }
   }
 };
-window.__daftrRdVer = "2.7.25";
+window.__daftrRdVer = "2.7.26";

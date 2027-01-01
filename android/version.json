@@ -1,15 +1,15 @@
 {
  "staff": {
-  "code": 133,
-  "ver": "1.4.0",
-  "file": "daftr-1.4.0.apk",
-  "sha256": "e53e4d1dd5eb4bd11c3edc99035a6dfca66305a606d98a66ae1c79d1c4a17282",
-  "size": 3753612,
-  "what": "New browser and signing pages, older reading quarter by quarter, one button for all portals, the check for an earlier certificate before forwarding"
+  "code": 134,
+  "ver": "1.4.1",
+  "file": "daftr-1.4.1.apk",
+  "sha256": "0ebf0d06ccd704bcb8a0c2faa108998079d40bf148ab036c249c9178142cbeea",
+  "size": 3754544,
+  "what": "The screen stays on while Daftr reads a portal."
  },
  "officer": {
-  "code": 133,
-  "ver": "1.4.0",
-  "what": "New browser and signing pages, older reading quarter by quarter, one button for all portals, the check for an earlier certificate before forwarding"
+  "code": 134,
+  "ver": "1.4.1",
+  "what": "The screen stays on while Daftr reads a portal."
  }
 }
