@@ -133,6 +133,44 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
     var tk = (D.querySelector('input[name="OWASP_CSRFTOKEN"]') || {}).value || tok, uid = (H.match(/var userId\s*=\s*"(\d+)"/) || [])[1];
     if (!uid) return changed('Sent Applications: no user');
     var gone = function (doc) { return !doc.querySelector('input[name="OWASP_CSRFTOKEN"]') && STOP_LOGIN(doc); };
+    /* 29.13.0 Remarks and reports (his FREEZE 22 Dec 2026): each new step of a file whose history is read: its page once, its remark, and
+     * whether its report PDF is attached, for the office order's checks. Steps Daftr has are skipped; at most 300 pages a run, daily read
+     * only. The same reading as the panel's (app/panel.js history, pairsOf, rmkOf, pdfOn), kept here because this code runs alone. */
+    var RR = { on: KIND === 'daily', have: {}, n: 0, max: 300, B: [] };
+    var rrSD = /showSubmittedDetails\(\s*'?([^,'"]*)'?\s*,\s*'?(\d+)'?\s*,\s*'?([^,'"]*)'?\s*,\s*'?([^,'"]*)'?\s*,\s*'([^']*)'/;
+    var rrTok = function (doc, id) { var e = doc.getElementById(id), m = e && String(e.value || '').match(/OWASP_CSRFTOKEN=([^&\s]+)/); return m ? m[1] : tk; };
+    var rrPairs = function (q) { var P = []; String(q).split('&').forEach(function (x) { var i = x.indexOf('='), k = (i < 0 ? x : x.slice(0, i)).trim(), v = i < 0 ? '' : x.slice(i + 1); try { v = decodeURIComponent(v.replace(/\+/g, ' ')); } catch (e) {} if (k && k !== 'OWASP_CSRFTOKEN') P.push([k, v]); }); P.push(['OWASP_CSRFTOKEN', tk]); return P; };
+    var rrLink = function (doc, m) { var lt = String((byIN(doc, 'loggedTaskId') || {}).value || ''), t0 = String(m[5]).split('=')[0];
+      return { u: 'officialFieldView.do', p: [['token', t0], ['spdiApplCurrentProcessId', m[1]], ['spdiServiceId', m[4]], ['OWASP_CSRFTOKEN', rrTok(doc, 'showSubmittedDetailsToken')], ['loggedTaskId', lt]] }; };
+    var rrSteps = function (d) { var H = []; [].forEach.call(d.querySelectorAll('table'), function (tb) { var hd = txt(tb.querySelector('thead') || tb.rows[0]); if (!/task name/i.test(hd)) return;
+      [].forEach.call(tb.querySelectorAll('tbody tr'), function (tr) { var c = tr.querySelectorAll('td'); if (c.length < 5) return; var na = function (x) { return /^na$/i.test(x) ? '' : x; }, html = tr.innerHTML.replace(/&amp;/g, '&');
+        var ofv = (html.match(/officialFieldView\.do\?([^'"<>\s]+)/) || [])[1] || '', go = ofv && /=[^&]/.test(ofv) ? { u: 'officialFieldView.do', p: rrPairs(ofv) } : null, a0 = tr.querySelector('[onclick*="showSubmittedDetails"]'), m = a0 ? String(a0.getAttribute('onclick') || '').match(rrSD) : null;
+        if (m && m[2] !== '1') go = rrLink(d, m); H.push({ t: txt(c[0]), u: txt(c[1]).replace(/\s*designation\s*:.*$/i, ''), p: na(txt(c[3])), a: txt(c[4]), go: go }); }); });
+      return H; };
+    var rrKV = function (doc) { var o = {}, put = function (k, v) { k = String(k || '').replace(/[:*]/g, '').replace(/\s+/g, ' ').trim(); v = String(v || '').trim(); if (k && v && k.length < 120 && !(k in o)) o[k] = v; };
+      [].forEach.call(doc.querySelectorAll('.trow'), function (r) { var l = r.querySelector('label.lbl'), c = r.querySelector('.cont'); if (l && c) { put(txt(l), txt(c)); return; } var T = r.querySelectorAll('.tdata'); for (var i = 0; i + 1 < T.length; i += 2) put(txt(T[i]), txt(T[i + 1])); });
+      [].forEach.call(doc.querySelectorAll('tr'), function (tr) { var c = tr.querySelectorAll('td,th'); if (c.length === 2 || c.length === 4) for (var i = 0; i + 1 < c.length; i += 2) put(txt(c[i]), txt(c[i + 1])); });
+      [].forEach.call(doc.querySelectorAll('label,.lbl,.label,dt'), function (l) { var t = txt(l); if (l.tagName !== 'DT' && !/:\s*\*?\s*$/.test(t)) return; var n = l.nextElementSibling; if (n && !n.querySelector('label,.lbl,.tdata,.trow')) put(t, txt(n)); });
+      return o; };
+    var rrTRIV = /^(?:sir\b[\s,.]*)?(?:the\s+)?(?:report\s+(?:is\s+|has\s+been\s+)?(?:submitted|uploaded|attached|enclosed|sent|placed|furnished)(?:\s+(?:as|in)\s+(?:a\s+)?pdf)?(?:\s+herewith)?(?:\s+for\s+(?:kind\s+)?(?:perusal|necessary\s+action))?|submitted|uploaded|attached|enclosed|forwarded|done|ok|okay|seen|process(?:ed)?|as\s+above|for\s+necessary\s+action(?:\s+under\s+rules)?)\s*[.!]*$/i;
+    var rrNO = /^(?:view|download|click here|na|n\/a|nil|none|-+|\.+|select|please select)$|\.(?:pdf|jpe?g|png)$/i;
+    var rrRmk = function (o) { var rep = [], rem = '', K = Object.keys(o);
+      K.forEach(function (k) { var v = String(o[k] || '').replace(/\s+/g, ' ').trim(); if (!v || rrNO.test(v)) return;
+        if (/\breport\b/i.test(k) && !/upload|details|additional|pdf|image|format|select|status|whether|report\s+by\b|report\s*(?:no|number|date|dated)\b/i.test(k) && !/^(?:sho|naib tehsildar|patwari) concerned$/i.test(v)) { if (rep.indexOf(v) < 0) rep.push(v); }
+        else if (!rem && /^remarks?$/i.test(k)) rem = v; });
+      if (!rep.length) { if (rem) return rem; for (var i = 0; i < K.length; i++) if (/remark|report|observation|finding|comment/i.test(K[i]) && !/upload|details|additional|pdf|image|format|select/i.test(K[i]) && !rrNO.test(String(o[K[i]]).trim())) return String(o[K[i]]).replace(/\s+/g, ' ').trim(); return ''; }
+      var all = rem && !rep.some(function (r) { return r.indexOf(rem) >= 0; }) ? rep.concat([rem]) : rep, real = all.filter(function (x) { return !rrTRIV.test(x); }), L = real.length ? real : all.slice(0, 1);
+      return L.length === 1 ? L[0] : L.map(function (x) { return /[.!?]$/.test(x) ? x : x + '.'; }).join(' '); };
+    var rrPdf = function (doc) { var lab = null; [].some.call(doc.querySelectorAll('label,.lbl,td,th'), function (l) { var t = txt(l); if (t.length < 60 && /^\s*upload\s*report|report\s*\(\s*pdf/i.test(t)) { lab = l; return true; } return false; });
+      if (!lab) return ''; var row = lab.closest('.trow,tr') || lab.parentNode; return row && row.querySelector('[onclick*="viewUploadedDoc"],a[href*="viewUploadedDoc"],a[href$=".pdf"]') ? 1 : 0; };
+    var rrFlush = async function () { if (!RR.B.length) return; var b = RR.B; RR.B = []; try { await call({ action: 'rr29KRead', apps: b }); } catch (e) { if (/unknown action/i.test(e.message)) RR.on = false; else errs.push('Remarks of the steps: ' + e.message); } };
+    /** one file's new steps; 'gone' when the JanSugam login ended, 'net' when the internet dropped */
+    var rrRead = async function (ref, dd) { if (!RR.on || RR.n >= RR.max) return ''; var H = rrSteps(dd), have = RR.have[ref] || [], L = [];
+      for (var i = 0; i < H.length && L.length < 12 && RR.n < RR.max; i++) { var x = H[i]; if (!x.go || !x.p || have.indexOf(i) >= 0) continue;
+        try { var dk = parse((await post(x.go.u, x.go.p)).t); if (gone(dk)) return 'gone'; RR.n++; L.push({ i: i, stage: x.t, who: x.u, at: x.p, act: x.a, text: rrRmk(rrKV(dk)), pdf: rrPdf(dk) }); }
+        catch (e) { if (/Failed to fetch|NetworkError/i.test(e.message)) return 'net'; }
+        await sleep(120); }
+      if (L.length) RR.B.push({ app: ref, steps: L }); return ''; };   // sent after the histories they belong to (rrFlush follows each flush)
     var dwr = function (fn, a, b) { return new Promise(function (res) { var t = setTimeout(function () { res(null); }, 30000); try { W.SpeServiceProcessFlowService[fn](a, b, { callback: function (d) { clearTimeout(t); res(d || []); }, errorHandler: function () { clearTimeout(t); res(null); } }); } catch (e) { clearTimeout(t); res(null); } }); };
     /* ----- 1. the inbox: new applications waiting for the Tehsildar's marking (daily only) ----- */
     var inbox = { left: [], sign: 0, other: 0 }, groups = [];
@@ -170,9 +208,9 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
     /* ----- 2. Sent Applications with each history: today's 89 days, or the year in four parts ----- */
     var F = D.forms.serviceListForm, SV = [].filter.call(D.querySelectorAll('#serviceList option').length ? D.querySelectorAll('#serviceList option') : D.querySelectorAll(SLQ), function (o) { return o.value && o.value !== '-1'; }).map(function (o) { return { v: o.value, name: txt(o) }; });
     var OV = {}, set = function (id, v) { var e = byIN(D, id); if (e) e.value = v; OV[id] = v; };   // 29.8.2 by id or name; the same values go in the request itself
-    var closed = {}, have = {}; (S.closed || []).forEach(function (r) { closed[r] = 1; }); (S.have || []).forEach(function (r) { have[r] = 1; }); var NM = {}, form = { tried: 0, got: 0, nolink: 0 }; (S.nm || []).forEach(function (r) { NM[r] = 1; });
+    var closed = {}, have = {}, SPOT = {}; (S.re || []).forEach(function (x) { SPOT[x] = 1; }); (S.closed || []).forEach(function (r) { closed[r] = 1; }); (S.have || []).forEach(function (r) { have[r] = 1; }); var NM = {}, form = { tried: 0, got: 0, nolink: 0 }; (S.nm || []).forEach(function (r) { NM[r] = 1; });
     var Y = Number(S.year) || now.getFullYear(), parts = KIND === 'year' ? [[new Date(Y, 0, 1), new Date(Y, 2, 31)], [new Date(Y, 3, 1), new Date(Y, 5, 30)], [new Date(Y, 6, 1), new Date(Y, 8, 30)], [new Date(Y, 9, 1), new Date(Math.min(Date.now(), new Date(Y, 11, 31).getTime()))]]
-      : ONINBOX ? [] : [[new Date(Date.now() - 89 * 864e5), new Date()]];
+      : ONINBOX ? [] : [[(function () { var d = new Date(Date.now() - 89 * 864e5), m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(S.oldest || ''); if (m) { var o = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])); if (o < d) d = o; } return d; })(), new Date()]];   // 29.13.1 back to the oldest file open in Daftr
     /* 25.2.0 applications behind auto appeals that Daftr does not have yet: one more look back, only those numbers are read */
     var FETCH = {}, fl = KIND === 'daily' ? (S.fetch || []) : []; fl.forEach(function (x) { FETCH[x.ref] = 1; });
     if (fl.length && !ONINBOX) { var f0 = fl.map(function (x) { return x.from; }).filter(Boolean).sort()[0]; var fd = f0 ? new Date(f0 + 'T00:00:00') : new Date(now.getFullYear(), 0, 1); fd.setDate(fd.getDate() - 3); if (fd < new Date(Date.now() - 89 * 864e5)) parts.push([fd, new Date()]); }
@@ -214,24 +252,30 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
         if (!ok) complete = false; if (pi === 0 || KIND === 'year') svcs.push({ id: sid, name: s.name, n: n }); }
       if (stop) return;
       var seenR = {}; todo = todo.filter(function (x) { if (seenR[x.ref]) return false; seenR[x.ref] = 1; return isF ? !!FETCH[x.ref] : true; }); if (!isF) { listed += todo.length; todo.forEach(function (x) { allRefs.push(x.ref); }); }
-      var need = todo.filter(function (x) { if (have[x.ref] || (closed[x.ref] && !(KIND === 'year' && !NM[x.ref]))) { skipped++; return false; } return true; }), batch = [];   // 25.8.0 the year read also fetches the applicant of a closed file Daftr has no name for
+      if (KIND === 'daily' && !isF) { var cl9 = todo.filter(function (x) { return closed[x.ref] && !have[x.ref]; }); for (var q9 = 0; q9 < 20 && cl9.length; q9++) SPOT[cl9.splice(Math.floor(Math.random() * cl9.length), 1)[0].ref] = 1; }   // 29.13.1 his plan: 20 finished files read again each day
+      var need = todo.filter(function (x) { if (SPOT[x.ref]) return true; if (have[x.ref] || (closed[x.ref] && !(KIND === 'year' && !NM[x.ref]))) { skipped++; return false; } return true; }), batch = [];   // 25.8.0 the year read also fetches the applicant of a closed file Daftr has no name for
+      if (RR.on && need.length) { try { var hv = await call({ action: 'rr29KHave', refs: need.map(function (x) { return x.ref; }) }); RR.have = (hv && hv.have) || {}; } catch (e) { RR.on = false; } }   // 29.13.0
       var flush = async function (last) { if (!batch.length && !last) return; var b = batch; batch = []; var r = await call({ action: 'rd25KJs', kind: KIND, part: last && KIND === 'daily' ? 0 : 1, apps: b, svcs: svcs, errs: last ? errs : [], complete: !!(last && KIND === 'daily' && complete && listed > 0), refs: last && KIND === 'daily' ? allRefs : [], from: ymd(parts[pi][0]), to: ymd(parts[pi][1]), inbox: null, ver: VER }); sentN += b.length; return r; };
       for (var j2 = 0; j2 < need.length && !stop; j2++) { var a = need[j2]; say(KIND === 'year' ? 'Reading this year' : 'Reading JanSugam', pn + 'Application ' + (j2 + 1) + ' of ' + need.length + (skipped ? ' (' + skipped + ' already in Daftr)' : '') + '\n' + a.ref, 5 + (pi * 95 / parts.length) + (30 + 60 * j2 / Math.max(1, need.length)) / parts.length);
         var PP = { OWASP_CSRFTOKEN: tk, sentAppFlag: 'Y', appId: a.id, loggedTaskId: a.task }; PP[a.id] = a.cb;
         try { var dd = parse((await post('viewApplicationDetailXML.do', PP)).t); if (gone(dd)) { await flush(false).catch(function () {}); return stopped('history ' + a.ref, 'Your JanSugam login has ended after ' + gotHist + ' histories.'); } var o = detail(dd);
-          if (o.hist.length && !o.name && !NM[a.ref]) await citizen(dd, o, form, tk, gone);   // 25.8.0 daily and year read
-          if (!o.hist.length) { errs.push(a.ref + ': its history could not be read'); complete = false; } else { gotHist++; batch.push({ ref: a.ref, app_id: a.id, svc: a.svc, svc_name: a.svc_name, applied: o.applied || a.applied, due: o.due || '', hist: o.hist, name: o.name || '', father: o.father || '', mobile: o.mobile || '', village: o.village || '' }); } }
+          if (o.hist.length && (!o.name || !o.village) && !NM[a.ref]) await citizen(dd, o, form, tk, gone);   // 29.13.1 also when the village is missing   // 25.8.0 daily and year read
+          if (!o.hist.length) { errs.push(a.ref + ': its history could not be read'); complete = false; } else { gotHist++; batch.push({ ref: a.ref, app_id: a.id, svc: a.svc, svc_name: a.svc_name, applied: o.applied || a.applied, due: o.due || '', hist: o.hist, name: o.name || '', father: o.father || '', mobile: o.mobile || '', village: o.village || '' });
+            var rw = await rrRead(a.ref, dd); if (rw === 'gone') { await flush(false).catch(function () {}); await rrFlush(); return stopped('history ' + a.ref, 'Your JanSugam login has ended after ' + gotHist + ' histories.'); } } }
         catch (e) { errs.push(a.ref + ': ' + e.message); complete = false; if (/Failed to fetch|NetworkError/i.test(e.message)) { await flush(false).catch(function () {}); return stopped('history ' + a.ref, 'The internet dropped after ' + gotHist + ' histories.'); } }
-        if (batch.length >= 60) { try { await flush(false); } catch (e) { return fail(e.message); } } await sleep(100); }
+        if (batch.length >= 60) { try { await flush(false); } catch (e) { return fail(e.message); } await rrFlush(); } await sleep(100); }
       if (stop) return;
       try { await flush(KIND === 'daily' && !isF); } catch (e) { return fail(e.message); }
+      await rrFlush();   // 29.13.0 the steps' remarks
       if (KIND === 'year') await call({ action: 'rd25KDone', portal: PORTAL, kind: 'year', result: 'OK', n: todo.length, chunk: pi, ver: VER, started: STARTED }).catch(function () {});
     }
     /* ----- 3. the self-check: every application listed was read (or is already final in Daftr) ----- */
-    var pend = null; try { var hd = parse((await post('home.do', { OWASP_CSRFTOKEN: tk })).t); [].forEach.call(hd.querySelectorAll('div,span,td'), function (x) { if (pend == null && /^pending applications$/i.test(txt(x))) { var nx = x.nextElementSibling || (x.parentElement && x.parentElement.nextElementSibling); var v2 = txt(nx).replace(/,/g, ''); if (/^\d+$/.test(v2)) pend = Number(v2); } }); } catch (e) {}
+    var pend = null; try { var hd = parse((await post('home.do', { OWASP_CSRFTOKEN: tk })).t); [].forEach.call(hd.querySelectorAll('div,span,td'), function (x) { if (pend == null && /^pending applications$/i.test(txt(x))) { var nx = x.nextElementSibling || (x.parentElement && x.parentElement.nextElementSibling); var v2 = txt(nx).replace(/,/g, ''); if (/^\d+$/.test(v2)) pend = Number(v2);
+      /* 29.13.1 the number is a link inside the same box (furtherDeatils): look up to 3 boxes out */
+      for (var up = x.parentElement, k9 = 0; pend == null && up && k9 < 3; up = up.parentElement, k9++) { var nn = [].filter.call(up.querySelectorAll('a,span,div,h1,h2,h3,h4,b,strong'), function (y) { return /^[\d,]+$/.test(txt(y)); }); if (nn.length === 1) pend = Number(txt(nn[0]).replace(/,/g, '')); } } }); } catch (e) {}
     inbox.pending = pend;
     if (KIND === 'daily' && !listed && !ONINBOX) errs.push('Sent Applications showed no application: open Message Box, Sent Applications, then click again.');
-    var okc = listed === gotHist + skipped && complete && (KIND !== 'daily' || listed > 0 || ONINBOX), check = { listed: listed, read: gotHist, skipped: skipped, errs: errs.length, portal_pending: pend, form: form };
+    var okc = listed === gotHist + skipped && complete && (KIND !== 'daily' || listed > 0 || ONINBOX), check = { listed: listed, read: gotHist, skipped: skipped, errs: errs.length, portal_pending: pend, form: form, spot: Object.keys(SPOT).length };
     var result = okc ? 'OK' : 'MISMATCH', line = listed + ' listed on JanSugam, ' + gotHist + ' read now' + (skipped ? ', ' + skipped + ' already in Daftr' : '') + '.' + (errs.length ? '\n' + errs.length + ' could not be read: listed in Daftr.' : '') + (pend != null ? '\nJanSugam dashboard: ' + pend + ' pending.' : '') + (KIND === 'daily' && !OPT.noInbox && ONINBOX ? '\nInbox: ' + (inbox.svcs ? (inbox.left.length ? inbox.left.length + ' new for marking' : 'nothing waiting for marking') + ' (' + inbox.svcs + ' services read)' : 'could not be read') + '.' : '') + (KIND === 'daily' && !listed ? '\nNo application listed: was this the Sent Applications page?' : '');
     var CH = null; try { CH = JSON.parse(sessionStorage.getItem('daftrChain') || 'null'); sessionStorage.removeItem('daftrChain'); } catch (e) {} if (CH && Date.now() - CH.t > 15 * 60000) CH = null;
     if (ONINBOX && CH) line = CH.msg + '\nInbox: ' + (inbox.svcs ? (inbox.left.length ? inbox.left.length + ' new for marking' : 'nothing waiting for marking') : 'could not be read') + '.';
@@ -276,8 +320,8 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
     else if (!o.father && /father|husband|guardian|spouse|parentage/.test(k) && !/mother|salutation/.test(k) && !/^(son|daughter|wife|husband|widow|w\/o|s\/o|d\/o)( of)?( late)?\.?$/i.test(v.trim())) o.father = v;   // 27.1.6: not the 'Salutation (Father / Husband)' row
     else if (!o.name && (/^(applicant'?s?\s*name|name of (the )?applicant|applicant name|full name|name)$/.test(k) || /^(full )?name of (the )?applicant\b/.test(k) || /^applicant'?s? name\b/.test(k))) o.name = v;
     else if (!o.mobile && /mobile|phone|contact/.test(k) && /\d{10}/.test(v.replace(/\D/g, ''))) o.mobile = v.replace(/\D/g, '').slice(-10);
-    else if (!o.village && /^(village|village name|name of village|mohalla|village\s*\/\s*mohalla|village\/town)$/.test(k)) o.village = v;
-    else if (!o.addr && /^(residential|permanent|present)?\s*address\b/.test(k) && !/e-?mail/.test(k)) o.addr = v; }
+    else if (!o.village && (/^(village|mohalla)(\s+name)?(\s*\/\s*(village|mohalla|street|town|ward))?$/.test(k) || /^name of (the )?village$/.test(k))) o.village = v;   // 29.13.1 RBA 'Mohalla / Village', EWS 'Village / Street' (the applicant's own comes first)
+    else if (!o.addr && (/^(residential|permanent|present)?\s*address\b/.test(k) || /^applicant'?s?\s+address\b/.test(k)) && !/e-?mail/.test(k)) o.addr = v; }   // 29.13.1 AGC 'Applicant's Address'
   function detail(doc) { var o = { hist: [] }; [].forEach.call(doc.querySelectorAll('tr'), function (tr) { var c = tr.querySelectorAll('td,th'); if (c.length === 2 || c.length === 4) for (var i = 0; i + 1 < c.length; i += 2) kv(o, txt(c[i]), txt(c[i + 1])); });
     [].forEach.call(doc.querySelectorAll('table'), function (tb) { var hd = txt(tb.querySelector('thead') || tb.rows[0]); if (!/task name/i.test(hd)) return; [].forEach.call(tb.querySelectorAll('tbody tr'), function (tr) { var c = tr.querySelectorAll('td'); if (c.length < 5) return; var na = function (s) { return /^na$/i.test(s) ? '' : s; };
       o.hist.push({ t: txt(c[0]), u: txt(c[1]), r: na(txt(c[2])), p: na(txt(c[3])), a: txt(c[4]) }); }); }); return o; }
@@ -493,6 +537,11 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
         if (res.changed) { await call({ action: 'rd25KFwd', portal: PORTAL, list: fwdLog }).catch(function () {}); return changed('forward form of ' + r.app_no); } }
       if (fwdLog.length) await call({ action: 'rd25KFwd', portal: PORTAL, list: fwdLog }).catch(function (e) { errs.push('Forward log: ' + e.message); });
     }
+    /* ----- 29.13.1 the movement table of each pending mutation and demarcation (file page, GridViewMembersRemarks). Read only:
+     * Process opens the page as the forward does, nothing is pressed after it. Files still new (blue) are left to the forward. ----- */
+    if (KIND === 'daily' && !OPT.noMoves) { var MV = P.filter(function (r) { return !r.blue && /^attestation of mutations?$|demarcation/i.test(r.svc_name); });
+      for (var mi = 0; mi < MV.length && !stop; mi++) { say('Reading Revenue Plus', 'Movement of ' + MV[mi].app_no + ' (' + (mi + 1) + ' of ' + MV.length + ')', 90 + 5 * mi / Math.max(1, MV.length));
+        try { var mres = await rpMoves(MV[mi]); if (mres && mres.lost) break; if (mres && mres.moves) MV[mi].moves = mres.moves; } catch (e) { errs.push('Movement ' + MV[mi].app_no + ': ' + e.message); } } }
     /* ----- the SVAMITVA property cards ----- */
     /* 29.9.3 (his question 21 Dec 2026, 7:11 PM: "Always report 1 problem"): since Change of Land Use was read first (18 Dec), the card page was
      * asked with the first dashboard's form, and Revenue Plus no longer gave the list after other pages (the forwards learnt the same on 19 Dec):
@@ -524,6 +573,26 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
       if (!m) throw new Error('no "Property Card View" in the menu');
       if (L || L2) throw new Error('the list on Property Card View was empty');
       throw new Error('none found (the page Daftr got: ' + where(dc || d2) + ')'); }
+
+    /* 29.13.1 one application's movement table: fresh dashboard, its list, Process, read the table (its pages too), nothing else */
+    async function rpMoves(r) {
+      var fd = await page(DEF); if (lost(fd)) return { lost: 1 }; if (!fd.getElementById('form1')) return null; cur = fd;
+      var dl = await listOf({ v: r.svc, name: r.svc_name }, 'p'), tr = null;
+      [].forEach.call(dl.querySelectorAll('input[name$="btnProcessApplication"]'), function (b) { var row = b.closest('tr'); if (row && row.cells[0] && txt(row.cells[0]) === r.app_no) tr = row; });
+      if (!tr) return null;
+      var b0 = tr.querySelector('input[name$="btnProcessApplication"]'), L = formList(dl.getElementById('form1')); L = fset(L, '__EVENTTARGET', ''); L = L.filter(function (x) { return !/ScriptManager/i.test(x[0]); }); L.push([b0.name, b0.value || 'Process']);
+      var f = await page(DEF, L); if (lost(f)) return { lost: 1 };
+      var no = f.querySelector('[name$="txtApplicationNo"]'); if (!no || String(no.value || '').trim() !== r.app_no) return null;
+      var out = [], pg = 1;
+      for (var guard = 0; guard < 6; guard++) { var t = f.querySelector('table[id$="GridViewMembersRemarks"]'); if (!t) break;
+        var hd = [].map.call((t.rows[0] || { cells: [] }).cells, function (c) { return txt(c).toLowerCase(); }), ci = function (re, d) { for (var i = 0; i < hd.length; i++) if (re.test(hd[i])) return i; return d; };
+        var iI = ci(/^id$/, 0), iB = ci(/forwarded by/, 1), iT = ci(/pending with/, 2), iD = ci(/date/, 3);
+        [].slice.call(t.rows, 1).forEach(function (row) { var c = row.cells; if (!c || c.length < 4 || row.querySelector('table')) return; var o = { id: txt(c[iI]), by: txt(c[iB]), to: txt(c[iT]), at: txt(c[iD]) }; if (o.by || o.to) out.push(o); });
+        /* the table's own pager: the next page number, if any */
+        var nx = [].filter.call(t.querySelectorAll('a[href*="__doPostBack"]'), function (a) { return txt(a) === String(pg + 1); })[0], m = nx && String(nx.getAttribute('href')).match(/__doPostBack\('([^']+)','([^']*)'\)/);
+        if (!m) break; var F = f.getElementById('form1'), L2 = formList(F); L2 = fset(L2, '__EVENTTARGET', m[1]); L2 = fset(L2, '__EVENTARGUMENT', m[2]); L2 = L2.filter(function (x) { return !/ScriptManager/i.test(x[0]) && !/^btn|\$btn/i.test(x[0]); });
+        f = await page(new URL(F.getAttribute('action') || f.__url, f.__url || DEF).href, L2); if (lost(f)) return { lost: 1 }; pg++; }
+      return { moves: out }; }
 
     /* one application: Process, tick and pick NT, Girdawar, Patwari, remark, Submit. Its number is checked first. */
     async function rpForward(r, ph) {
@@ -564,4 +633,4 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
     }
   }
 };
-window.__daftrRdVer = "2.7.19";
+window.__daftrRdVer = "2.7.23";

@@ -1,15 +1,15 @@
 {
  "staff": {
-  "code": 120,
-  "ver": "1.2.0",
-  "file": "daftr-1.2.0.apk",
-  "sha256": "d7d8ce9b2a6eb190bcc385cad02c5338d8a077eacec7076ac856232f961ab163",
-  "size": 3497095,
-  "what": "Reads the portals by itself at 10:30 AM, 1 PM and 4:45 PM, and says when a portal is logged out."
+  "code": 131,
+  "ver": "1.3.1",
+  "file": "daftr-1.3.1.apk",
+  "sha256": "3f4ba4610f68f4dcf81953c279fc7ce6f390a0ab5bc6edcde13cb4bc156980ea",
+  "size": 3671634,
+  "what": "New Daftr beside the present one (for named people), a way back to the earlier panel, Revenue Plus documents open"
  },
  "officer": {
-  "code": 120,
-  "ver": "1.2.0",
-  "what": "Reads the portals by itself at 10:30 AM, 1 PM and 4:45 PM, and says when a portal is logged out."
+  "code": 131,
+  "ver": "1.3.1",
+  "what": "New Daftr beside the present one (for named people), a way back to the earlier panel, Revenue Plus documents open"
  }
 }

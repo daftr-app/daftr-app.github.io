@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script>/* drawn at the designed width even when the phone's own text is set large (as in app.html) */
+(function () { try {
+  var m = document.querySelector('meta[name=viewport]'), D = 'width=device-width, initial-scale=1, viewport-fit=cover';
+  var fit = function () { if (!window.matchMedia || !matchMedia('(pointer:coarse)').matches) return;
+    m.setAttribute('content', D);
+    requestAnimationFrame(function () { var w = window.innerWidth; if (w && w < 360 && w < window.innerHeight) m.setAttribute('content', 'width=390, viewport-fit=cover'); }); };
+  fit(); window.addEventListener('orientationchange', function () { setTimeout(fit, 300); });
+  var l = localStorage.getItem('z30p:look') || 'auto'; if (l === 'night' || (l === 'auto' && matchMedia('(prefers-color-scheme:dark)').matches)) document.documentElement.setAttribute('data-night', '');
+  var s = localStorage.getItem('z30p:size'); if (s) document.documentElement.dataset.size = s;
+} catch (e) {} })();</script>
+<meta name="theme-color" content="#02414a">
+<title>Daftr</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="img/daftr-180.png">
+<link rel="icon" href="img/daftr.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="os/z.css?v=29.14.0">
+</head>
+<body>
+<div id="pr" class="bar1" hidden><span>Practice. Nothing reaches the office.</span><button data-act="prstop">Stop</button></div>
+<header id="t"></header><main id="m"></main><footer id="f" hidden></footer><nav id="b" aria-label="Daftr"></nav>
+<div id="sp" aria-hidden="true"></div>
+<noscript>Daftr needs JavaScript.</noscript>
+<script>/* the way back when the new pages do not open at all: after 15 seconds, or at once when their file cannot be read */
+(function () { var on = 0, show = function () { if (on || !document.getElementById('sp') || /^#(map|i)=/.test(location.hash)) return; on = 1; var d = document.createElement('div'); d.id = 'nogo';
+  d.style.cssText = 'position:fixed;left:16px;right:16px;bottom:24px;z-index:99;padding:20px;border-radius:20px;background:#fff;color:#06262b;font:400 16px/1.4 system-ui,sans-serif;box-shadow:0 8px 28px #0008';
+  d.innerHTML = '<b style="display:block;font-size:19px;margin-bottom:4px">The new Daftr is not opening</b>Your work is safe. The present Daftr works as before.<button type="button" style="display:block;width:100%;min-height:52px;margin-top:14px;border:0;border-radius:16px;background:#02414a;color:#fff;font:600 17px system-ui,sans-serif">Open the present Daftr</button>';
+  d.querySelector('button').onclick = function () { try { localStorage.removeItem('z1'); localStorage.setItem('z1no', '1'); sessionStorage.setItem('z30old', '1'); } catch (e) {} location.href = 'app.html'; }; document.body.appendChild(d);
+  var t = setInterval(function () { if (!document.getElementById('sp')) { clearInterval(t); d.remove(); on = 0; } }, 500); };
+  window.__nogo = show; setTimeout(show, 15000); })();</script>
+<script type="module" src="os/z.js?v=29.14.0" onerror="window.__nogo&&__nogo()"></script>
+</body>
+</html>

@@ -2,9 +2,9 @@
  * Opens at once from the phone's copy and refreshes it quietly; the version check in the app applies updates
  * (it reloads with ?u=, which always goes to the network). Files that carry ?v= are kept per version.
  * Never touches the server's data: only this site's own pages, scripts, styles, fonts and pictures. */
-const V = '29.11.0';
+const V = '29.14.0';
 const CACHE = 'daftr-' + V, FILES = 'daftr-files', OCR = 'daftr-ocr-1';   // the reader for photos (7 MB) is kept across versions
-const SHELL = ['./app.html', './index.html', './legacy.html?v=' + V, './os/app.js?v=' + V, './os/app.css?v=' + V,
+const SHELL = ['./app.html', './index.html', './legacy.html?v=' + V, './os/app.js?v=' + V, './os/app.css?v=' + V, './z.html', './os/z.js?v=' + V, './os/z.css?v=' + V, './fonts/figtree.woff2',
   ...['dash', 'tehsilos', 'register14', 's19', 'p19', 'x19', 'ui26', 'fix30', 'legacy30'].map(n => './' + n + '.js?v=' + V),
   './lib/jspdf.umd.min.js', './lib/jspdf.plugin.autotable.min.js', './lib/jszip.min.js', './lib/pdf.min.js', './lib/pdf.worker.min.js',   // 19.3.0: certificate papers are made without signal; 20.2.0: and shown
   './manifest.json', './img/daftr-180.png', './img/daftr-192.png', './img/daftr.svg',

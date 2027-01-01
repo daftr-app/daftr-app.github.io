@@ -311,7 +311,7 @@
   function onEvent(ev, d) {
     if (ev === 'fill') { var r; try { r = d.rp ? fillRP() : fillJS(d); } catch (e) { r = { ok: false, why: 'Daftr could not fill this form: ' + (e && e.message || e) }; } call('fill-done', r); return; }
     if (ev === 'otp') { var el = otpAsked && document.contains(otpAsked) ? otpAsked : findOtp(); if (el && d.code) { setVal(el, String(d.code)); mark(el, GREEN); } return; }
-    if (ev === 'bg') { bg(!!d.on); return; }
+    if (ev === 'bg') { bg(!!d.on); if (!d.on && typeof window.__daftrPanelWake === 'function') { try { window.__daftrPanelWake(); } catch (e) {} } return; }   // 29.12.0 shown again: the panel asks Daftr which appeal to open
     if (ev === 'pnl') { if (typeof window.__daftrPanelToggle === 'function') window.__daftrPanelToggle(); else call('fill-done', { ok: false, why: 'The Daftr panel did not start on this page. Reload it.' }); return; }
   }
 
@@ -456,6 +456,10 @@
     var NAME = { rc: 'RCCMS', rp: 'Revenue Plus', aas: 'Auto Appeals' }[PVK], busyAt = 0, pass = null;
     var BAD = /delet(?!ed)|\bdel\b|remov(?!ed)|trash|upload(?!ed)|save|submit(?!ted)|updat(?!ed)|edit|cancel(?!l?ed)|send|forward(?!ed)|close(?!d)|approv(?!ed)|reject(?!ed)|dispose(?!d)|sign(?!ed|at)|logout|add\b|new\b/i,
       ICON = /pdf|acrobat|download|\bfile|\bdoc|view|attach|paper|clip/i, NOTICON = /del|trash|cross|remov|cancel|close|edit|pencil|\badd|plus|upload|save|send|tick|sign(?!ed)/i;
+    /* Pushpak, 31 Dec 2026, 1:23 PM: no document of the applicant or the field staff opened on Revenue Plus. Its links stand outside a table
+     * and say "View Uploaded Document", "Download Uploaded Documents", "Preview Fard Document", "Preview Already Uploaded Certificate"; the
+     * portal answers with its own page holding the PDF in a box (FileCS.ashx), which a phone's web view leaves empty. */
+    var RPDOC = /^(view|preview|download)\b[a-z ]{0,30}\b(documents?|certificate|fard|report|sketch)$/i;
     var said = function (el) { var img = el.tagName === 'INPUT' || el.tagName === 'IMG' ? el : el.querySelector && el.querySelector('img');
       return { img: img, words: [el.textContent, el.title, el.getAttribute('aria-label'), el.value, el.id, el.name, el.getAttribute('href'), el.getAttribute('onclick'), img && img.alt, img && img.title, img && img.getAttribute('src')].filter(Boolean).join(' ') }; };
     var colOf = function (el) {   // the words at the head of the column the tap is in
@@ -469,6 +473,7 @@
       var icon = !!S.img && ICON.test(iw) && !NOTICON.test(iw), plain = !!S.img && !NOTICON.test(iw);
       var fileCol = /file|download|document|notice|order|paper|attachment|pdf|annexure/i.test(col);
       if (icon || (fileCol && (txt ? /^(download|view|view file|download file|open|view pdf|pdf|view document|view notice|view order)$/i.test(txt) : plain))) return el;
+      if (PVK === 'rp' && !/previously/i.test(txt) && (RPDOC.test(txt) || (/^download$/i.test(txt) && /view/i.test(col)) || /\/FileCS\.ashx/i.test(el.getAttribute('href') || ''))) return el;
       var h = el.getAttribute('href') || ''; return /\.pdf(\?|#|$)/i.test(h) ? el : null; };
     var bodyOf = function (form, extra) {   // the page's own form, as the tap would send it
       var fd = new FormData(form); Object.keys(extra).forEach(function (k) { fd.set(k, extra[k]); });
@@ -486,6 +491,7 @@
     var inner = function (x) {   // an answer that is a page: the file it holds (a frame, an embed, a data address) or opens (a script)
       var s = '', cur = ''; try { s = new TextDecoder('utf-8').decode(x.b.slice(0, 3000000)); cur = document.documentElement.innerHTML; } catch (e) { return null; }
       var d = /data:(application\/pdf|image\/(?:png|jpe?g|gif));base64,([A-Za-z0-9+\/=\s]{200,})/i.exec(s); if (d && cur.indexOf(d[2].slice(0, 200)) < 0) return { data: d[2].replace(/\s+/g, ''), type: d[1].toLowerCase() };
+      var p6 = /["'](JVBERi0[A-Za-z0-9+\/=]{200,})["']/.exec(s); if (p6 && cur.indexOf(p6[1].slice(0, 200)) < 0) return { data: p6[1], type: 'application/pdf' };   // a PDF the page draws by script
       // only what the tap brought: a frame or script already on this page belongs to another row (never show the wrong paper)
       var re = /<(iframe|embed|object)\b[^>]*?\b(src|data)\s*=\s*["']([^"']+)["']|window\.open\(\s*['"]([^'"]+)['"]|location(?:\.href)?\s*=\s*['"]([^'"]+)['"]/gi, m;
       while ((m = re.exec(s))) { var raw = m[3] || m[4] || m[5] || '', v = raw.replace(/&amp;/g, '&'); if (!v || /^(javascript|#|data:|about:)/i.test(v) || /\.(css|js|ico|png|gif|jpe?g)(\?|$)/i.test(v) || /login|default\.aspx|logout/i.test(v)) continue;
@@ -505,7 +511,9 @@
         var i = inner(x);
         if (i && i.data) { var bin = atob(i.data), u8 = new Uint8Array(bin.length); for (var k = 0; k < bin.length; k++) u8[k] = bin.charCodeAt(k); return PV.hand(u8, i.type === 'image/jpg' ? 'image/jpeg' : i.type, PV.nameOf(x.cd, i.type, fb), PVK); }
         if (i && i.url && !again) return show(el, { m: 'GET', u: i.url }, 1);
-        PV.tell(PVK + ' ', q.u, x, 'notfile'); PV.note(''); return false;
+        PV.tell(PVK + ' ', q.u, x, 'notfile');
+        if (q.m === 'POST' && /attachment/i.test(x.cd)) { PV.note('This file is not a PDF or a photo, so Daftr cannot show it. Open it on the computer.', 1); return true; }   // asked again by the app, without the form, it would save a web page under the file's name
+        PV.note(''); return false;
       }).catch(function (e) { PV.tell(PVK + ' ', q.u, null, 'net ' + String(e && e.message || e).slice(0, 60)); PV.note('Daftr could not reach ' + NAME + ' for the file. Check the internet, then tap it again.', 1); return true; }); };
     document.addEventListener('click', function (e) {
       var el = fileEl(e.target); if (!el) return; if (pass === el) { pass = null; return; }
@@ -521,6 +529,149 @@
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', scan0); else scan0();
   }
 })();
+
+/* 29.13.0 Remarks and reports: the short report sheet of each post, one set of questions per certificate (from its own act and
+ * rules, as the certificate module's proformas P1 to P11 test them), and the remark Daftr writes from the answers. The same
+ * file runs in the Daftr panel on JanSugam (app and extension) and in the app's field sheet, so both write the same words.
+ * Blanks Daftr cannot fill stay as [blanks]: Sign and fill opens only when none is left. Never sent to any AI. */
+(function (G) { 'use strict'; if (G.RR29Q) return;
+  var YN = [['Y', 'Yes'], ['N', 'No']];
+  /* a question: k, label, type, more: { o: options, h: Hinglish help, bad: the answer that needs a reason, why: its label, opt: may stay empty, show: fn(D) } */
+  var q = function (k, l, t, m) { var o = { k: k, l: l, t: t }; m = m || {}; for (var x in m) o[x] = m[x]; return o; };
+  var WHOM = ['Nambardar', 'Chowkidar', 'Neighbours', 'Elders', 'Applicant', 'Sarpanch'];
+  var RECS = { P6: ['Jamabandi', 'Girdawari', 'Electoral roll', 'Ration card', 'School record'], P5: ['Ration card', 'Jamabandi', 'Girdawari', 'Salary slip', 'Pension PPO'], P4: ['Earlier certificate', 'Jamabandi', 'School record', 'Electoral roll', 'Ration card'],
+    P8: ['Earlier certificate', 'Jamabandi', 'School record', 'Ration card', 'Salary slip'], P2: ['Jamabandi', 'Girdawari', 'Mutation register', 'Aks Shajra', 'Bank statement'], P3: ['Death certificate', 'Ration card', 'Jamabandi', 'Mutation register', 'Electoral roll'],
+    P7: ['Ration card', 'Salary slip', 'Pension PPO', 'Jamabandi', 'Girdawari'], P10: ['Jamabandi', 'Girdawari', 'Mutation register', 'Khasra Girdawari'], P11: ['Electoral roll', 'Ration card', 'Electricity bills', 'School record'],
+    X: ['Electoral roll', 'Ration card', 'Jamabandi', 'School record', 'Police verification'] };
+  var PF = { RBA: 'P6', IB: 'P6', EWS: 'P5', SC: 'P4', ST: 'P4', PEP: 'P4', SEB: 'P8', OBCC: 'P8', PRP: 'P2', PRP2: 'P2', LHC: 'P3', IDC: 'P7', DEP: 'P7', INC: 'P7', RAS: 'P7', AGR: 'P10', DOM: 'P11' };
+  var NAME = { RBA: 'RBA', IB: 'IB', EWS: 'EWS', SC: 'SC', ST: 'ST', PEP: 'Pahari', SEB: 'OBC (J&K)', OBCC: 'OBC (GoI)', PRP: 'Property', PRP2: 'Property above Rs 20 lakh', LHC: 'Legal Heir', IDC: 'Income Dependency', DEP: 'Dependent', INC: 'Income', RAS: 'Rehabilitation Assistance', AGR: 'Agriculture', DOM: 'Domicile', CHR: 'Character', UNE: 'Unemployment', SNC: 'Senior Citizen', GEN: 'General Caste', REL: 'Religion', NRM: 'Non-remarriage', UWD: 'Unmarried / Widow / Divorce', DOG: 'Dogra' };
+  /* the Patwari's own facts, per certificate */
+  var PH = {
+    P6: function (s) { var ib = s === 'IB'; return [q('not', ib ? 'Village notified as adjoining the IB or LoC?' : 'Village notified as a backward area?', 'yn', { bad: 'N', why: 'Then it is Not Recommended. Write what the notification shows.', good: 'Notification and entry No.', h: 'Notification mein gaon ka naam aur entry number.' }),
+      q('since', 'Living in the village since which year?', 'yr', { h: 'Kis saal se gaon mein rehte hain.' }), q('roll', 'Electoral roll seen: which years?', 'txt', { ph: 'e.g. 2005 and 2024', h: 'Voter list ke saal.' }),
+      q('brk', 'Any break of more than 6 months?', 'yn', { bad: 'Y', why: 'When, and why?', h: 'Chhe mahine se zyada bahar rahe?' }), q('hout', 'Any house outside the area?', 'yn', { bad: 'Y', why: 'Why: job, business, security? It is not a bar by itself.' }),
+      q('inc', 'Average family income of the last 3 years (Rs), with its source', 'rs', { src: 1, h: 'Har kamaane wale ki aamdani, kahan se.' })]; },
+    P5: function () { return [q('cat', 'Any category certificate in the family (RBA included)?', 'yn', { bad: 'Y', why: 'Which, number and whose? UT EWS cannot be recommended then.' }),
+      q('inc', 'Family income of the last financial year (Rs), each earner with source', 'rs', { src: 1, h: 'Pichhle saal ki kul aamdani, har kamaane wale ke saath.' }), q('land', 'Land of the family (kanal), and from which Jamabandi', 'num', { src: 1, ph: 'kanal' }),
+      q('house', 'House: built-up area (sq ft)', 'num', { ph: 'sq ft', h: 'Naap kar likhein.' }), q('plot', 'House plot (sq yd)', 'num', { ph: 'sq yd' })]; },
+    P4: function (s) { return [q('com', s === 'SC' ? 'Caste, and its entry No. in the SC Order' : 'Community, and its entry No. in the ST Order', 'txt'), q('line', 'Father\'s line: which paper, its No. and date', 'txt', { ph: 'earlier certificate, revenue entry or school record' }),
+      q('acc', 'Accepted locally as a member of the community?', 'yn', { bad: 'N', why: 'Who says not, and why?' })].concat(s === 'SC' ? [q('relg', 'Religion professed', 'sel', { o: ['Hindu', 'Sikh', 'Buddhist', 'Other'], h: 'SC ke liye Hindu, Sikh ya Buddhist.' })] : []).concat([q('since', 'Living in the village since which year?', 'yr')]); },
+    P8: function () { return [q('com', 'Caste, and its entry No. in the list', 'txt'), q('line', 'Father\'s line: which paper, its No. and date', 'txt'), q('inc', 'Family income of the last 3 years (Rs), with its source', 'rs', { src: 1, h: 'Teen saal ki aamdani, kahan se.' })]; },
+    P2: function () { return [q('land', 'Land: kanal, Khasra and the Jamabandi year', 'txt', { ph: 'e.g. 4 kanal, Khasra 512, Jamabandi 2022-23' }), q('val', 'Total value (Rs), and the rate used', 'rs', { src: 1, srcl: 'Rate used' }),
+      q('mort', 'Any mortgage or loan charge?', 'yn', { bad: 'Y', why: 'What, and with whom?' }), q('att', 'Any attachment, stay or case on title?', 'yn', { bad: 'Y', why: 'What, court and case No.?' }), q('decl', 'Applicant\'s self-declaration signed?', 'yn', { bad: 'N', why: 'Then it is Not Recommended.' })]; },
+    P3: function () { return [q('dn', 'Deceased: name, date of death, death certificate No.', 'txt'), q('hr', 'All heirs: names and relations', 'area', { h: 'Sab waaris, shaadi-shuda betiyan bhi.' }),
+      q('dau', 'Married daughters all included?', 'yn', { bad: 'N', why: 'Every daughter must be listed. Why not?' }), q('omit', 'Any heir left out?', 'yn', { bad: 'Y', why: 'Who, and why?' }), q('dis', 'Any dispute, will or court case?', 'yn', { bad: 'Y', why: 'What, between whom, court and case No.?' })]; },
+    P7: function (s) { var dep = s === 'IDC' || s === 'DEP'; return [q('inc', 'Annual income (Rs): each earner, source and working', 'rs', { src: 1, srcl: 'Each earner, source and working (per month x 12)', h: 'Har kamaane wala, kahan se, mahina x 12.' })]
+      .concat(dep ? [q('hh', 'Living in the same household?', 'yn', { bad: 'N', why: 'Where does the applicant live?' }), q('dep', 'Dependents: who, and the proof seen', 'txt')] : []); },
+    P10: function () { return [q('land', 'Land owned or cultivated: kanal and Khasra', 'txt'), q('gd', 'Girdawari entries for Kharif 2021 and Rabi 2021-22', 'txt', { h: 'Kharif 2021 aur Rabi 2021-22 ki girdawari.' }),
+      q('per', 'Cultivating personally?', 'yn', { bad: 'N', why: 'Who cultivates it?' }), q('heir', 'Land in the father\'s name (heirship)?', 'yn', { bad: 'Y', why: 'Whose name, and the applicant\'s share', opt: 1 })]; },
+    P11: function () { return [q('cls', 'Clause claimed (as in the application)', 'txt', { pre: 'cl' }), q('y1', 'Living in J&K since which year?', 'yr'), q('prf', 'Proof of the whole period seen', 'txt', { ph: 'electoral rolls, ration card, bills' })]; },
+    CHR: function () { return [q('since', 'Known locally; living here since which year?', 'yr'), q('fir', 'Any FIR, case or dispute known locally?', 'yn', { bad: 'Y', why: 'What, and when?' }), q('cond', 'Conduct, as the people asked say', 'sel', { o: ['Good', 'Not good'], bad: 'Not good', why: 'What do they say?' })]; },
+    UNE: function () { return [q('job', 'Any job, government or private?', 'yn', { bad: 'Y', why: 'Where, and since when?' }), q('biz', 'Any business, shop or vehicle?', 'yn', { bad: 'Y', why: 'What, and where?' }), q('ql', 'Qualification', 'txt', { opt: 1 })]; },
+    SNC: function () { return [q('age', 'Age (years)', 'num'), q('dob', 'Date of birth: which paper shows it?', 'txt')]; },
+    GEN: function () { return [q('com', 'Caste', 'txt'), q('inl', 'In any reserved list (SC, ST, OBC, RBA)?', 'yn', { bad: 'Y', why: 'Which, and whose certificate?' })]; },
+    REL: function () { return [q('relg', 'Religion professed', 'txt'), q('conv', 'Any conversion?', 'yn', { bad: 'Y', why: 'When? The NT enquires in person first.' })]; },
+    P9: function (s) { return [q('stt', 'Status', 'sel', { o: s === 'NRM' ? ['Widow', 'Widower'] : ['Unmarried', 'Widow', 'Divorced'] }), q('mar', s === 'NRM' ? 'Any remarriage known?' : 'Any marriage known after that status?', 'yn', { bad: 'Y', why: 'With whom, and when?' }),
+      q('coh', 'Living with another person as a couple?', 'yn', { bad: 'Y', why: 'Who says so?' })]; },
+    DOG: function () { return [q('d2', 'Dogra by the father\'s line?', 'yn', { bad: 'N', why: 'What do the record and the elders show?' }), q('d3', 'Dogri spoken at home?', 'yn', { bad: 'N', why: 'Which language?' }), q('d4', 'Family came from the Dogra belt?', 'yn', { bad: 'N', why: 'From where?' })]; }
+  };
+  var pfOf = function (s) { return PF[s] || ({ CHR: 'CHR', UNE: 'UNE', SNC: 'SNC', GEN: 'GEN', REL: 'REL', NRM: 'P9', UWD: 'P9', DOG: 'DOG' })[s] || ''; };
+  var tail = function (s, X) { var rec = pfOf(s); return [q('vis', 'Spot visit or enquiry: date', 'date', { h: 'Mauke par kab gaye.' }), q('whom', 'Whom you asked', 'who', { o: WHOM, h: 'Kis kis se poocha. Naam likhein.' }),
+    q('recs', 'Records you saw', 'chips', { o: RECS[rec] || RECS.X, opt: 1, h: 'Kaunse record dekhe.' }), q('rec', 'Recommended?', 'rec', { h: 'Haan, ya Nahin aur kyun.' })].concat(X && X.late ? [q('late', 'Reason for the delay, with dates', 'txt', { h: 'Der ki wajah, tareekh ke saath.' })] : []); };
+  /* the NT tests the Patwari's report (the office order: how he tested it, whether he agrees, and why) */
+  var NT = function (s, X) { return [q('how', 'How did you test the Patwari\'s report?', 'chips', { o: ['Spot visit', 'Record', 'Statement'], h: 'Kaise jaancha: mauka, record, bayan.' }),
+    q('hwho', 'Statement of whom, or which record', 'txt', { opt: 1 }), q('tdt', 'On which date?', 'date'), q('fnd', 'What you found', 'area', { h: 'Aapne khud kya paaya.' }),
+    q('agr', 'Do you agree with the Patwari?', 'yn', { bad: 'N', why: 'Because...', both: 1, h: 'Sehmat hain? Kyun.' }), q('rec', 'Recommended?', 'rec')].concat(X && X.late ? [q('late', 'Reason for the delay, with dates', 'txt')] : []); };
+  /* the BCG's own remark on every file (papers checked, category or clause, the reports against the papers, a clear recommendation) */
+  var DA = function (s, X) { X = X || {}; return [q('pap', 'Papers checked', 'area', { pre: 'pap', h: 'Kaunse kaagaz dekhe.' }), q('bas', 'Category or clause, and on what basis', 'txt', { pre: 'bas' })]
+    .concat(X.ph ? [q('phf', 'Patwari\'s finding', 'txt', { pre: 'phf' })] : []).concat(X.nt ? [q('ntf', 'NT\'s finding', 'txt', { pre: 'ntf' })] : [])
+    .concat([q('agr', X.ph || X.nt ? 'Do the reports agree with the papers?' : 'Do the papers support the claim?', 'yn', { bad: 'N', why: 'What differs?' }), q('rec', 'Recommended for issue?', 'rec')]).concat(X.late ? [q('late', 'Reason for the delay, with dates', 'txt')] : []); };
+  function qs(svc, part, X) { X = X || {}; if (part === 'nt') return NT(svc, X); if (part === 'da') return DA(svc, X); var f = PH[pfOf(svc)]; return (f ? f(svc) : [q('fnd', 'What you found', 'area')]).concat(tail(svc, X)); }
+
+  /* ---------- the remark ---------- */
+  var has = function (v) { return v != null && String(v).replace(/\s+/g, '').length > 0; };
+  var B = function (v, b) { return has(v) ? String(v).trim() : '[' + b + ']'; };
+  var dmy = function (d) { var m = String(d || '').match(/^(\d{4})-(\d\d)-(\d\d)/); return m ? m[3] + '-' + m[2] + '-' + m[1] : String(d || ''); };
+  var inr = function (n) { var x = Number(String(n).replace(/[^0-9.]/g, '')); return x ? 'Rs ' + x.toLocaleString('en-IN') : String(n); };
+  var list = function (L) { L = (L || []).filter(Boolean); return L.length < 2 ? L.join('') : L.slice(0, -1).join(', ') + ' and ' + L[L.length - 1]; };
+  var lc = function (s) { return String(s || '').charAt(0).toLowerCase() + String(s || '').slice(1); };
+  var dot = function (s) { s = String(s || '').trim(); s = s.charAt(0).toUpperCase() + s.slice(1); return !s ? '' : /[.!?\]]$/.test(s) ? s : s + '.'; };
+  var yn = function (D, k, yes, no) { return D[k] === 'Y' ? yes : D[k] === 'N' ? no : '[' + lc(no) + ' / ' + lc(yes) + ']'; };
+  var why = function (D, k) { return has(D[k + '_w']) ? ' (' + String(D[k + '_w']).trim().replace(/[.]+$/, '') + ')' : ''; };
+  var whom = function (D) { var L = (D.whom || []).slice(), o = String(D.whom_o || '').trim(); if (o) L.push(o); return L.length ? 'statements of ' + list(L.map(function (w) { return /^(nambardar|chowkidar|sarpanch)$/i.test(w) ? 'the ' + w : lc(w); })) : '[statements of whom]'; };
+  var recOf = function (D, issue) { return D.rec === 'R' ? 'Recommended' + (issue ? ' for issue' : '') + '.' : D.rec === 'N' ? 'Not recommended' + (has(D.rec_w) ? ', because ' + lc(String(D.rec_w).trim().replace(/[.]+$/, '')) : ', because [reason]') + '.' : '[Recommended / Not recommended].'; };
+  var incT = function (D) { return has(D.inc) ? inr(D.inc) + (has(D.inc_s) ? ' (' + String(D.inc_s).trim().replace(/[.]+$/, '') + ')' : ' ([source and working])') : '[income]'; };
+  function phFacts(svc, D, X) { var pf = pfOf(svc), v = X.village || '[village]', o = [];
+    if (pf === 'P6') { o.push('Village ' + v + yn(D, 'not', ' is notified as ' + (svc === 'IB' ? 'adjoining the IB/LoC' : 'a backward area') + (has(D.not_g) ? ' (' + String(D.not_g).trim() + ')' : ''), ' is not notified' + why(D, 'not')) + '.');
+      o.push('Living in ' + v + ' since ' + B(D.since, 'year') + '; electoral roll ' + B(D.roll, 'years') + '; ' + yn(D, 'brk', 'a break of more than 6 months' + why(D, 'brk'), 'no break of more than 6 months') + '; ' + yn(D, 'hout', 'house outside the area' + why(D, 'hout'), 'no house outside the area') + '.');
+      o.push('Average family income of the last 3 years ' + incT(D) + '.'); }
+    else if (pf === 'P5') o.push(yn(D, 'cat', 'A category certificate is held in the family' + why(D, 'cat'), 'No category certificate in the family') + '. Family income ' + (X.fy ? 'for ' + X.fy + ' ' : '') + incT(D) + '; land ' + B(D.land, 'kanal') + ' kanal' + (has(D.land_s) ? ' (' + D.land_s + ')' : '') + '; house ' + B(D.house, 'sq ft') + ' sq ft built up; plot ' + B(D.plot, 'sq yd') + ' sq yd.');
+    else if (pf === 'P4') o.push(B(D.com, 'caste or community, entry No.') + '. Father\'s line: ' + B(D.line, 'paper, No. and date') + '. ' + yn(D, 'acc', 'Accepted locally as a member of the community', 'Not accepted locally as a member of the community' + why(D, 'acc')) + '.' + (svc === 'SC' ? ' Religion: ' + B(D.relg, 'religion') + '.' : '') + ' Living in ' + v + ' since ' + B(D.since, 'year') + '.');
+    else if (pf === 'P8') o.push(B(D.com, 'caste, entry No.') + '. Father\'s line: ' + B(D.line, 'paper, No. and date') + '. Family income of the last 3 years ' + incT(D) + '.');
+    else if (pf === 'P2') o.push('Land: ' + B(D.land, 'kanal, Khasra, Jamabandi year') + '. Total value ' + (has(D.val) ? inr(D.val) : '[value]') + (has(D.val_s) ? ' at ' + D.val_s : ' at [rate]') + '. ' + yn(D, 'mort', 'Mortgage or loan charge' + why(D, 'mort'), 'No mortgage or loan charge') + '; ' + yn(D, 'att', 'attachment, stay or case' + why(D, 'att'), 'no attachment, stay or case on title') + '; self-declaration ' + yn(D, 'decl', 'signed', 'not signed') + '.');
+    else if (pf === 'P3') o.push('Deceased: ' + B(D.dn, 'name, date of death, death certificate No.') + '. Heirs: ' + B(D.hr, 'names and relations') + '. ' + yn(D, 'dau', 'Married daughters included', 'Married daughters not included' + why(D, 'dau')) + '; ' + yn(D, 'omit', 'an heir is left out' + why(D, 'omit'), 'no heir left out') + '; ' + yn(D, 'dis', 'dispute, will or case' + why(D, 'dis'), 'no dispute, will or case') + '.');
+    else if (pf === 'P7') o.push('Annual income ' + incT(D) + '.' + (svc === 'IDC' || svc === 'DEP' ? ' ' + yn(D, 'hh', 'Living in the same household', 'Not in the same household' + why(D, 'hh')) + '. Dependents: ' + B(D.dep, 'who, and the proof') + '.' : ''));
+    else if (pf === 'P10') o.push('Land: ' + B(D.land, 'kanal and Khasra') + '. Girdawari Kharif 2021 and Rabi 2021-22: ' + B(D.gd, 'entries') + '. ' + yn(D, 'per', 'Cultivating personally', 'Not cultivating personally' + why(D, 'per')) + (D.heir === 'Y' ? '; land in the father\'s name' + why(D, 'heir') : '') + '.');
+    else if (pf === 'P11') o.push('Clause ' + B(D.cls, 'clause') + '. Living in J&K since ' + B(D.y1, 'year') + '; proof seen: ' + B(D.prf, 'proof of the period') + '.');
+    else if (pf === 'CHR') o.push('Known locally, living in ' + v + ' since ' + B(D.since, 'year') + '. ' + yn(D, 'fir', 'An FIR, case or dispute is known locally' + why(D, 'fir'), 'No FIR, case or dispute known locally') + '. Conduct: ' + (D.cond ? lc(D.cond) + why(D, 'cond') : '[good / not good]') + '.');
+    else if (pf === 'UNE') o.push(yn(D, 'job', 'Has a job' + why(D, 'job'), 'No job, government or private') + '; ' + yn(D, 'biz', 'runs a business' + why(D, 'biz'), 'no business, shop or vehicle') + '.' + (has(D.ql) ? ' Qualification: ' + D.ql + '.' : ''));
+    else if (pf === 'SNC') o.push('Age ' + B(D.age, 'years') + ' years, as shown by ' + B(D.dob, 'paper') + '.');
+    else if (pf === 'GEN') o.push('Caste: ' + B(D.com, 'caste') + '. ' + yn(D, 'inl', 'Covered by a reserved list' + why(D, 'inl'), 'Not in any reserved list') + '.');
+    else if (pf === 'REL') o.push('Religion: ' + B(D.relg, 'religion') + '. ' + yn(D, 'conv', 'Conversion known' + why(D, 'conv'), 'No conversion') + '.');
+    else if (pf === 'P9') o.push('Status: ' + B(D.stt && lc(D.stt), 'status') + '. ' + yn(D, 'mar', 'A marriage is known' + why(D, 'mar'), 'No marriage known') + '; ' + yn(D, 'coh', 'living with another person' + why(D, 'coh'), 'not living with another person as a couple') + '.');
+    else if (pf === 'DOG') o.push('Dogra by the father\'s line: ' + yn(D, 'd2', 'yes', 'no' + why(D, 'd2')) + '; Dogri at home: ' + yn(D, 'd3', 'yes', 'no' + why(D, 'd3')) + '; from the Dogra belt: ' + yn(D, 'd4', 'yes', 'no' + why(D, 'd4')) + '.');
+    else o.push(dot(B(D.fnd, 'what you found')));
+    return o.join(' '); }
+  function fig(D, X) { /* suggestion 6: a figure that differs from the application is explained in the remark */
+    if (!X.claimed || !has(D.inc)) return ''; var a = Number(String(D.inc).replace(/[^0-9]/g, '')), c = Number(X.claimed); if (!a || !c || a === c) return '';
+    return ' The application says ' + inr(c) + ': ' + (has(D.inc_d) ? lc(String(D.inc_d).trim().replace(/[.]+$/, '')) : '[why your figure differs]') + '.'; }
+  function remark(svc, part, D, X) { D = D || {}; X = X || {};
+    var late = X.late ? ' Delay: ' + (has(D.late) ? lc(String(D.late).trim().replace(/[.]+$/, '')) : '[reason, with dates]') + '.' : '';
+    if (part === 'nt') { var how = (D.how || []).map(lc), hw = String(D.hwho || '').trim();
+      return 'Report of the Patwari Halqa seen. Tested by ' + (how.length ? list(how.map(function (h) { return h === 'statement' ? 'statement of ' + (hw || '[whom]') : h === 'record' && hw && how.indexOf('statement') < 0 ? 'record (' + hw + ')' : h; })) : '[spot visit / record / statement of whom]') + ' on ' + (has(D.tdt) ? dmy(D.tdt) : '[date]') + '. ' + dot(B(D.fnd, 'what you found')) +
+        ' I ' + (D.agr === 'Y' ? 'agree' : D.agr === 'N' ? 'do not agree' : '[agree / do not agree]') + ' with the Patwari because ' + (has(D.agr_w) ? lc(String(D.agr_w).trim().replace(/[.]+$/, '')) : '[reason]') + '. ' + recOf(D) + late + (X.pdf ? ' Signed report attached.' : ''); }
+    if (part === 'da') return 'Papers checked: ' + B(D.pap, 'papers').replace(/[.;]+$/, '') + '. Category: ' + (NAME[svc] || svc || '[service]') + (has(D.bas) ? ', on ' + lc(String(D.bas).trim().replace(/[.]+$/, '')) : ', on [basis]') + '.' +
+      (X.ph ? ' Patwari: ' + lc(B(D.phf, 'finding').replace(/[.]+$/, '')) + '.' : '') + (X.nt ? ' NT: ' + lc(B(D.ntf, 'finding').replace(/[.]+$/, '')) + '.' : '') +
+      ' The ' + (X.ph || X.nt ? 'reports' : 'papers') + ' ' + (D.agr === 'Y' ? (X.ph || X.nt ? 'agree with the papers' : 'support the claim') : D.agr === 'N' ? (X.ph || X.nt ? 'do not agree with the papers' : 'do not support the claim') + (has(D.agr_w) ? ': ' + lc(String(D.agr_w).trim().replace(/[.]+$/, '')) : ': [what differs]') : '[agree / do not agree] with the papers') + '. ' + recOf(D, 1) + late;
+    var r = (D.recs || []).slice(); if (has(D.recs_o)) r.push(String(D.recs_o).trim());
+    /* 30.0.0 part 3 (24 Dec 2026): a report without a visit is allowed, and says so in its first words */
+    return (D.went === 'N' ? 'No visit was made. Enquiry on ' : 'Field verification done on ') + (has(D.vis) ? dmy(D.vis) : '[date]') + ', ' + whom(D) + '. ' + phFacts(svc, D, X) + fig(D, X) + (r.length ? ' Records seen: ' + list(r) + '.' : '') + ' ' + recOf(D) + late + (X.pdf ? ' Signed report attached.' : ''); }
+  /** what one answer still lacks: '' when it is complete */
+  function lack(x, D) { if (x.opt || (x.show && !x.show(D))) return ''; var v = D[x.k];
+    if (x.t === 'chips' || x.t === 'who') return (v || []).length || has(D[x.k + '_o']) ? '' : x.l;
+    if (x.t === 'rec') return !D.rec ? x.l : D.rec === 'N' && !has(D.rec_w) ? 'Why not recommended' : '';
+    if (!has(v)) return x.l;
+    if (x.t === 'yn' && (v === x.bad || x.both) && !has(D[x.k + '_w']) && x.why) return x.why.replace(/\.$/, '');
+    if (x.t === 'yn' && v !== x.bad && !x.both && x.good && !has(D[x.k + '_g'])) return x.good.replace(/\.$/, '');   // e.g. the notification's entry No., which the remark cites
+    if (x.src && !has(D[x.k + '_s'])) return x.srcl || 'Source of the income';
+    if (x.t === 'date' && v > new Date(Date.now() + 19800000).toISOString().slice(0, 10)) return x.l + ': not a future date';
+    if (x.t === 'yr' && !/^(19|20)\d\d$/.test(String(v).trim())) return x.l + ': a year like 2005';
+    return ''; }
+  /** what is left: each required answer, the blanks, and the checks Daftr makes before signing */
+  function left(svc, part, D, X) { D = D || {}; X = X || {}; var Q = qs(svc, part, X), out = [];
+    Q.forEach(function (x) { var w = lack(x, D); if (w) out.push(w); });
+    if (part === 'ph' && X.claimed && has(D.inc) && Number(String(D.inc).replace(/[^0-9]/g, '')) !== Number(X.claimed) && !has(D.inc_d)) out.push('Why your income differs from the application\'s');
+    if (part === 'nt' && has(D.fnd) && X.phText && sim(D.fnd, X.phText) >= 0.6) out.push('What you found is the Patwari\'s remark: write what you checked yourself');
+    var t = remark(svc, part, D, X), b = t.match(/\[[^\]]{2,60}\]/g); if (b && !out.length) out.push('Blanks left: ' + b.slice(0, 3).join(', '));
+    if (/subject\s+to/i.test(t)) out.push('Do not recommend "subject to" a paper: get the paper first');
+    return out; }
+  /* the same comparison as the server (pnl27Sim_): how much of the shorter text is in the other, by shingles of 3 words */
+  function sim(a, b) { var w = function (s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean); }, A = w(a), Bw = w(b); if (A.length < 6 || Bw.length < 6) return 0;
+    var sh = function (W) { var S = {}; for (var i = 0; i + 2 < W.length; i++) S[W[i] + ' ' + W[i + 1] + ' ' + W[i + 2]] = 1; return S; }, X = sh(A), Y = sh(Bw), kx = Object.keys(X), ky = Object.keys(Y), n = 0; kx.forEach(function (k) { if (Y[k]) n++; });
+    return n / Math.max(1, Math.min(kx.length, ky.length)); }
+  /** the rows of the signed PDF: each question with its answer, in plain words */
+  function rows(svc, part, D, X) { D = D || {}; X = X || {}; var out = []; if (part === 'ph' && D.went === 'N') out.push(['Visit', 'No visit was made']);
+    qs(svc, part, X).forEach(function (x) { var v = D[x.k]; if (x.t === 'chips' || x.t === 'who') { var L = (v || []).slice(); if (has(D[x.k + '_o'])) L.push(D[x.k + '_o']); if (!L.length) return; v = L.join(', '); }
+      else if (x.t === 'rec') v = D.rec === 'R' ? 'Recommended' : D.rec === 'N' ? 'Not recommended' + (has(D.rec_w) ? ': ' + D.rec_w : '') : '';
+      else if (x.t === 'yn') v = (v === 'Y' ? 'Yes' : v === 'N' ? 'No' : '') + (has(D[x.k + '_w']) ? ': ' + D[x.k + '_w'] : '') + (has(D[x.k + '_g']) ? ' (' + D[x.k + '_g'] + ')' : '');
+      else if (x.t === 'date') v = dmy(v); else if (x.t === 'rs' && has(v)) v = inr(v) + (has(D[x.k + '_s']) ? '; ' + D[x.k + '_s'] : '');
+      else if (has(v) && has(D[x.k + '_s'])) v = v + '; ' + D[x.k + '_s'];
+      if (has(v)) out.push([x.l.replace(/\?$/, ''), String(v)]); });
+    if (has(D.inc_d)) out.push(['Why the income differs from the application', D.inc_d]); return out; }
+  /* a fault as one line: its check's name, unless the sentence already starts with it ("Copied from an earlier official on the file: Copied from the Patwari's remark") */
+  function ft(f) { var w = String(f && f.w || ''), t = String(f && f.text || ''); return !w ? t : !t ? w : t.split(' ')[0].toLowerCase() === w.split(' ')[0].toLowerCase() ? t : w + ': ' + t; }
+  G.RR29Q = { qs: qs, lack: lack, remark: remark, left: left, rows: rows, sim: sim, name: function (s) { return NAME[s] || s || ''; }, pf: pfOf, WHOM: WHOM, dmy: dmy, inr: inr, ft: ft };
+})(typeof window !== 'undefined' ? window : globalThis);
 
 /* 27.0.0 The Daftr panel, on the portal page itself (his FREEZE 19 Dec 2026, 12:48 PM IST; boards 16-27).
  * "Daftr will augment service delivery on the actual govt portals": a remark is written once, in the portal's own box.
@@ -586,6 +737,9 @@ function daftrPanel(T) {
     'button.dc{display:block;width:100%;text-align:left;margin:6px 0 0}button.rj{border-color:#FCA5A5;color:#991B1B}' +
     '.tw{overflow-x:auto;margin:2px 0 6px}table.sx{font-size:12.5px}table.sx th,table.sx td{text-align:left;font-weight:400;padding:4px 5px;border-bottom:1px solid #EEF1F5;vertical-align:top}table.sx tr:first-child th{font-weight:700;color:#475569}table.sx th:first-child{font-weight:700;color:#475569;white-space:nowrap}' +
     'table.sx td.bad{background:#FDE8E8;color:#991B1B;font-weight:700}.nil{color:#94A3B8}label.rs{display:block;font-size:14px;padding:7px 2px;border-bottom:1px solid #EEF1F5}label.rs input[type=checkbox]{width:18px;height:18px;vertical-align:middle;margin-right:6px}label.rs input[type=text]{font:inherit;width:100%;margin-top:4px;padding:7px;border:1px solid #DCE2EA;border-radius:8px}' +
+    '.rq{padding:8px 0;border-bottom:1px solid #EEF1F5}.rq>b{display:block;font-size:14px;margin-bottom:4px}.rq i{display:block;font-size:12.5px;color:#64748B;margin-top:3px}.rq input[type=text],.rq input[type=number],.rq input[type=date],.rq input[type=password],.rq textarea{font:inherit;font-size:15px;width:100%;margin-top:4px;padding:8px;border:1px solid #CBD5E1;border-radius:8px;background:#fff;color:#14202E}' +
+    '.sg{display:flex;gap:6px}.sg.wr{flex-wrap:wrap}.sg button{margin:2px 0 0;flex:0 0 auto}.sg button.on{background:' + NAVY + ';color:#fff;border-color:' + NAVY + '}.dt{display:flex;gap:6px;align-items:center}.dt input{flex:1}.dt button{margin:4px 0 0}' +
+    '.rmk{border:1px dashed #94A3B8;border-radius:10px;padding:8px 10px;font-size:14px;background:#F8FAFC;white-space:pre-wrap}mark{background:#FDE68A;color:#78350F;border-radius:3px;padding:0 2px}label.fb{display:inline-block;margin-top:6px;padding:9px 12px;border:1px solid #DCE2EA;border-radius:10px;font-size:14px}label.fb input{font-size:12px;max-width:100%}' +
     'ul{margin:4px 0 0;padding-left:18px}li{margin:2px 0}.x{float:right;border:0;background:none;color:#fff;font-size:20px;min-height:0;padding:0 4px;margin:0}';
   function box() {
     if (host && host.isConnected) return R; host = document.createElement('div'); host.id = 'daftr-pnl';
@@ -712,13 +866,18 @@ function daftrPanel(T) {
     if (t) { var r = rsOf(t); if (r && !f.inc) f.inc = String(r); var l = landOf(t); if (l && !f.land) f.land = l; var y = String(t).match(/(?:since|for\s+(?:the\s+)?(?:last|past)?)\s*(\d{1,2})\s*years/i); if (y && !f.res) f.res = y[1]; var s = sayOf(t); if (s) f.say = s; }
     return f; }
   /** every stage's remark and figures (the "Forward" pages), and the application form: read once per file for 10 minutes */
+  /** 29.13.0 a stage page's own report PDF: 1 uploaded, 0 its Upload Report box is empty, '' no such box (not a reporting stage) */
+  function pdfOn(doc) { var lab0 = null; [].some.call(doc.querySelectorAll('label,.lbl,td,th'), function (l) { var t = txt(l); if (t.length < 60 && /^\s*upload\s*report|report\s*\(\s*pdf/i.test(t)) { lab0 = l; return true; } return false; });
+    var hasDoc = function (el) { return !!(el && el.querySelector && el.querySelector('[onclick*="viewUploadedDoc"],a[href*="viewUploadedDoc"],a[href$=".pdf"]')); };
+    if (lab0) { var row = lab0.closest('.trow,tr') || lab0.parentNode; return hasDoc(row) ? 1 : 0; }
+    return ''; }
   async function readFile(app, src0) {
     var ck = SS.get('daftrRd2:' + app); if (ck && Date.now() - ck.t < 600000) return ck.d;
     var src = src0 || histSrc(); if (!src) return { hist: [], rmk: [], app: {}, dg: { src: 0 } };
     var h = await history(src), rm = [], app0 = {}, dg = { src: 1, rows: h.hist.length, links: 0, pages: 0, texts: 0, cit: h.cit ? 1 : 0 };
     for (var i = 0; i < h.hist.length && rm.length < 12; i++) { var x = h.hist[i]; if (!x.go || !x.p) continue; dg.links++;
-      try { var o = pairsOf(parse(await post(x.go.u, x.go.p))), t = rmkOf(o); dg.pages++; if (t) dg.texts++; else if (!dg.keys) dg.keys = Object.keys(o).slice(0, 12).join('|').slice(0, 200);
-        rm.push({ i: i, stage: x.t, who: x.u, at: x.p, act: x.a, text: t, inc: rsOf(t), fig: figOf(o, t), cname: pick(o, /^name of applicant/i), cfather: pick(o, /^parentage/i), cinc: digits(pick(o, /^annual income\s*\(\s*in\s*(₹|rs)/i)) }); } catch (e) { dg.err = String(e && e.message || e).slice(0, 80); }
+      try { var dk = parse(await post(x.go.u, x.go.p)), o = pairsOf(dk), t = rmkOf(o), pf = pdfOn(dk); dg.pages++; if (t) dg.texts++; else if (!dg.keys) dg.keys = Object.keys(o).slice(0, 12).join('|').slice(0, 200);
+        rm.push({ i: i, stage: x.t, who: x.u, at: x.p, act: x.a, text: t, pdf: pf, inc: rsOf(t), fig: figOf(o, t), cname: pick(o, /^name of applicant/i), cfather: pick(o, /^parentage/i), cinc: digits(pick(o, /^annual income\s*\(\s*in\s*(₹|rs)/i)) }); } catch (e) { dg.err = String(e && e.message || e).slice(0, 80); }
       await sleep(120); }
     if (h.cit) { try { var cd = parse(await post(h.cit.u, h.cit.p)), c = pairsOf(cd); app0 = figOf(c, ''); app0.name = pick(c, /name of (the )?applicant/i, /father|parent|spouse|person upon|salutation/i); app0.father = pick(c, /parentage|father|husband|spouse/i, /mother|salutation/i); app0.inc = digits(pick(c, /annual income/i, /words/i)); dg.app = app0.name ? 1 : 0; app0.rel = pick(c, /salutation\s*\(?\s*(father|husband|parent)/i) || '';
       if (!app0.cl) app0.cl = clauseIn(txt(cd.body || cd.documentElement)); dg.pairs = Object.keys(c).length; } catch (e) { dg.cerr = String(e && e.message || e).slice(0, 80); } }
@@ -830,13 +989,14 @@ function daftrPanel(T) {
     drawBar(); render();
     /* the remarks of every stage, then the checks (copy, income, name) on the server too */
     try { var D = await readFile(APP); F._rd = D; render(); late(); try { boxCheck(remarkBox(F.me.part)); } catch (e0) {} if (D.rmk.length || D.app.name || (D.dg && D.dg.rows)) { var r = await T.srv('rmk', chkBody(APP, D, certNow()));
-      F.flags = (r.flags || F.flags || []).filter(function (f) { return f.kind !== 'det' || KIND !== 'form' || certBlank().length; }); /* 29.9.4 a box filled while Daftr asked */ F._incs = r.inc || {}; F._inc = (r.inc && (r.inc.N || r.inc.B)) || null; F._sho = r.sho || null; drawBar(); render(); late(); } } catch (e) { F._rderr = e.message; render(); }
-    watchBox();
+      F.flags = (r.flags || F.flags || []).filter(function (f) { return f.kind !== 'det' || KIND !== 'form' || certBlank().length; }); /* 29.9.4 a box filled while Daftr asked */ F._incs = r.inc || {}; F._inc = (r.inc && (r.inc.N || r.inc.B)) || null; F._sho = r.sho || null; if (r.rr) F.rrf = r.rr; if (r.rrs && F.rr) F.rr.steps = r.rrs; drawBar(); render(); late(); } } catch (e) { F._rderr = e.message; render(); }
+    watchBox(); await ready30();
   }
   var lastCert = function (D) { var x = ((D && D.rmk) || []).slice().reverse().find(function (y) { return y.cinc || y.cname; }); return x ? { inc: x.cinc, name: x.cname, father: x.cfather } : {}; };
-  function chkBody(app, D, c) { c = c || {}; var lc = lastCert(D); return { app_no: app, rmk: D.rmk.map(function (x) { return { i: x.i, stage: x.stage, who: x.who, at: x.at, text: x.text, inc: x.inc }; }), claimed: D.app.inc || '', app_name: D.app.name || '', app_father: D.app.father || '',
-    cert_inc: c.inc || lc.inc || '', cert_name: c.name || lc.name || '', cert_father: c.father || lc.father || '', dg: D.dg || null, cl: (D.app && D.app.cl) || '', cat: (D.app && D.app.cat) || '',
-    cert_vrb: c.vrb, cert_blank: c.blank, sho_paper: c.shop }; }
+  function chkBody(app, D, c) { c = c || {}; var lc = lastCert(D); return { app_no: app, rmk: D.rmk.map(function (x) { return { i: x.i, stage: x.stage, who: x.who, at: x.at, text: x.text, inc: x.inc, pdf: x.pdf, act: x.act }; }), claimed: D.app.inc || '', app_name: D.app.name || '', app_father: D.app.father || '',
+    cert_inc: c.inc || lc.inc || '', cert_name: c.name || lc.name || '', cert_father: c.father || lc.father || '', dg: D.dg || null, cl: (D.app && D.app.cl) || (PBK.app === app && PBK.cl) || '', cat: (D.app && D.app.cat) || '',   /* 29.13.0 a clause he picked before the history was read is kept too */
+    cert_vrb: c.vrb, cert_blank: c.blank, sho_paper: c.shop,
+    figs: { app: D.app || {}, st: (D.rmk || []).map(function (x) { return { i: x.i, stage: x.stage, f: x.fig || {} }; }), cert: KIND === 'form' && app === APP && F && F.me && /^(da|teh)$/.test(F.me.part) ? certFigs() : {} } }; }   // 30.1 the file's page in Daftr shows the same side by side
   function certNow() { var n = byLabel(/^Name of Applicant/i, 'input'), i = byLabel(/^Annual Income\s*\(\s*in\s*(₹|rs)/i, 'input'), f = byLabel(/^Parentage/i, 'input'), vs = vrbSel();
     return { name: n ? String(n.el.value || '').trim() : '', inc: i ? digits(i.el.value) : null, father: f ? String(f.el.value || '').trim() : '', elN: n && n.el, elI: i && i.el, elF: f && f.el,
       vrb: vs ? txt(vs.options[vs.selectedIndex]) : undefined, blank: KIND === 'form' ? certBlank() : undefined, shop: codeNow() === 'CC' ? shoPaper() : undefined }; }
@@ -903,16 +1063,20 @@ function daftrPanel(T) {
     if (!part) { sheet('<div class="n b">Your post has no part on this form in Daftr.</div>'); return; }
     /* flags */
     var fl = (F.flags || []).map(function (f) { return '<li><b>' + esc((F.flagw && F.flagw[f.kind]) || f.kind) + ':</b> ' + esc(f.text) + '</li>'; });
+    if (F.g99) fl.unshift('<li><b>' + (F.g99.shut ? 'Return is shut:' : 'Return:') + '</b> ' + esc(F.g99.t) + '</li>');
     if (LOCAL.long) fl.unshift('<li><b>Too long for the box:</b> ' + esc(LOCAL.long.split('|')[0]) + ' characters, the box takes ' + esc(LOCAL.long.split('|')[1]) + '. Shorten it before you Submit.</li>');
     if (LOCAL.cmis) fl.unshift('<li><b>Clause not as applied:</b> the remark says clause ' + esc(LOCAL.cmis.split('|')[0]) + ', the application says clause ' + esc(LOCAL.cmis.split('|')[1]) + '. Change the remark before you Submit.</li>');
     if (LOCAL.miss) fl.unshift('<li><b>Report not on this file:</b> the remark names the report of the ' + esc(LOCAL.miss.replace(/, ([^,]*)$/, ' and $1')) + ', but this file has no such stage on JanSugam. Change the remark before you Submit.</li>');
     if (LOCAL.copy) fl.unshift('<li><b>Remark copied:</b> this remark is the same as the ' + esc(short(LOCAL.copy)) + '\'s. Write what you checked yourself. If you Submit it as it is, Daftr flags it to the BCG and the Tehsildar.</li>');
     if (fl.length) H.push('<div class="sec"><h4>Flags</h4><ul>' + fl.join('') + '</ul><div class="hi">Flags go to the Patwari, NT, BCG and the Tehsildar.</div></div>');
+    H.push(rrFaults()); if (part === 'nt' || part === 'da') H.push(rrDead());
     if (s && s.mine === false && s.holder && part !== 'teh') H.push('<div class="n b">Daftr\'s last reading shows this file with ' + esc(s.holder) + '.</div>');
     H.push(delayPart());
     H.push(routePart());
     H.push(pbPart());
-    if (part === 'ph') H.push(phPart());
+    if (rrOn()) H.push(rrPart());
+    if (part === 'teh') H.push(rrTeh());
+    if (part === 'ph' && !(rrOn() && !(F.cert && F.cert.made))) H.push(phPart());   // 29.13.0 the new sheet is the Patwari's report; the old one shows only where it was already made
     if (part !== 'ph') H.push(figPart());
     H.push(seenPart());
     if (part === 'teh') H.push(scrPart());
@@ -925,7 +1089,7 @@ function daftrPanel(T) {
     on('#mf', function () { T.open ? T.open('pnl27', { tab: 'mine' }) : null; });
     on('#od', function () { T.open('c25f', { app: APP }); });
     on('#hd', function () { tog(false); });
-    wirePh(); wireDr(); wireDec(); wirePb();
+    wirePh(); wireDr(); wireDec(); wirePb(); wireRr(); wireRrTeh();
     if (!render.once && (fl.length || part === 'ph' || part === 'teh')) { render.once = 1; tog(true); }
   }
   var short = function (s) { return /patwari/i.test(s) ? 'Patwari' : /girdawar/i.test(s) ? 'Girdawar' : /naib/i.test(s) ? 'NT' : /dealing|bcg/i.test(s) ? 'BCG' : /tehsildar|issuing/i.test(s) ? 'Tehsildar' : 'earlier stage'; };
@@ -948,6 +1112,162 @@ function daftrPanel(T) {
       if (r.checks && r.checks.length) h += '<div class="n a"><b>Check:</b><ul>' + r.checks.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>';
       var sh = R.getElementById('sh'), d = document.createElement('div'); d.innerHTML = h + '<div class="hi">Check, then press Submit yourself. Jaanch kar khud Submit dabaayein.</div>'; sh.insertBefore(d, sh.firstChild); sh.scrollTop = 0; }); });
   }
+
+  /* ===== 29.13.0 Remarks and reports (his FREEZE 22 Dec 2026, 12:28 PM IST): the sheet of each post on this file, the remark
+   * Daftr writes from the answers, Sign and fill (the Daftr PIN; the server's own date in the sign; the signed PDF where Annexure B
+   * asks for one, into Upload Report; the remark into the report box). Answers are kept on this device too, so a JanSugam logout
+   * or no signal loses nothing. The official presses Submit; Daftr never does. ===== */
+  var RRQ = window.RR29Q || null, RRS = { app: '', part: '', D: null, tm: 0, lock: 0, sig: null, pin: 0, max: 0, msg: '', same: null };
+  /* the faults and the Tehsildar's part show even if the question bank is missing (a panel loaded alone): never a blank panel */
+  function rrFt(f) { return RRQ && RRQ.ft ? RRQ.ft(f) : String(f.w || '') + ': ' + String(f.text || ''); }
+  function rrDmy(d) { return RRQ && RRQ.dmy ? RRQ.dmy(d) : String(d || ''); }
+  function rrOn() { return !!(RRQ && F && F.rr && F.me && /^(ph|nt|da)$/.test(F.me.part) && KIND === 'form'); }
+  function rrX() { var R0 = F.rr || {}, part = F.me.part, D = F._rd || {}, ap = D.app || {}, rt = route() || {}, rp = []; try { rp = pbReps(); } catch (e) {}
+    var y = fyNow(), ph = rp.filter(function (r) { return r.k === 'ph'; })[0];
+    return { village: R0.village || s0().village || (F.cert && F.cert.village) || '', late: !!(R0.lim && R0.held > R0.lim), pdf: (R0.need || {})[part] === 'pdf', claimed: part === 'ph' && ap.inc ? ap.inc : null,
+      fy: (y[0] - 1) + '-' + String(y[0]).slice(2), ph: !!rt.ph, nt: !!rt.nt, phText: (ph && ph.text) || '' }; }
+  function rrPre(D) { var part = F.me.part, rp = []; try { rp = pbReps(); } catch (e) {}
+    if (part === 'ph' && F.rr.svc === 'DOM') { var c = ''; try { c = clauseNow(); } catch (e) {} if (c) D.cls = c; }
+    if (part === 'da') { var S = null; try { S = pbNow(); } catch (e) {} if (S && S.items) { var sp = S.items.filter(function (x) { return x.on && x.k === 'p'; }).map(function (x) { return x.t; }); if (sp.length) D.pap = sp.join(', '); }
+      var cl = ''; try { cl = clauseNow(); } catch (e) {} if (cl) D.bas = 'clause ' + cl;
+      rp.forEach(function (r) { var t = String(r.text || '').replace(/^\s*(sir|respected sir)[\s,.:-]+/i, '').split(/(?<=[.!?])\s+/)[0] || ''; if (t.length > 160) t = t.slice(0, 157).replace(/\s+\S*$/, '') + '...'; if (t) D[r.k === 'ph' ? 'phf' : 'ntf'] = t; }); } }
+  function rrData() { var part = F.me.part; if (RRS.app !== APP || RRS.part !== part) { var m = F.rr.mine, L = LS.get('daftrRr:' + APP + ':' + part), mt = m && m.at ? Date.parse(String(m.at).replace(' ', 'T') + '+05:30') : 0;
+      if (L && mt && m.data && Object.keys(m.data).length && !(L.t > mt)) L = null;   /* written later in the Daftr app (the field sheet) */
+      RRS = { app: APP, part: part, D: (L && L.D) || (m && m.data && Object.keys(m.data).length ? m.data : null) || {}, tm: 0, lock: !!(m && m.signed_at), sig: m && m.signed_at ? { line: m.sig_line, at: m.signed_at } : null, pin: 0, max: 0, msg: '', same: null };
+      if (!L && !(m && m.data && Object.keys(m.data).length)) { rrPre(RRS.D); RRS.pre = F._rd ? 2 : 1; } }
+    if (RRS.pre === 1 && F._rd) { RRS.pre = 2; var D0 = {}; rrPre(D0); Object.keys(D0).forEach(function (k) { if (!RRS.D[k]) RRS.D[k] = D0[k]; }); } return RRS.D; }
+  function rrText() { return RRQ.remark(F.rr.svc, F.me.part, rrData(), rrX()); }
+  function rrSave(now) { var part = F.me.part, D = rrData(); LS.set('daftrRr:' + APP + ':' + part, { D: D, t: Date.now() }); clearTimeout(RRS.tm);
+    RRS.tm = setTimeout(function () { T.srv('rrsave', { app_no: APP, part: part, svc: F.rr.svc, data: D, remark: rrText() }).then(function () { var s = R && R.getElementById('rrsv'); if (s) s.textContent = 'Saved ' + hm() + '.'; }).catch(function (e) { var s = R && R.getElementById('rrsv'); if (s) s.textContent = 'Kept on this device; Daftr saves it when the signal is back. ' + (e && e.message ? '(' + e.message + ')' : ''); }); }, now ? 0 : 1200); }
+  var rrHi = function (t) { return esc(t).replace(/\[([^\]]{2,60})\]/g, '<mark>[$1]</mark>'); };
+  var RRT = function () { var d = new Date(Date.now() + 19800000); return d.toISOString().slice(0, 10); };
+  function rrQ(x, D, lock) { var k = x.k, v = D[k], dis = lock ? ' disabled' : '', H = '<div class="rq"><b>' + esc(x.l) + '</b>';
+    var seg = function (opts, key, cur) { return '<div class="sg">' + opts.map(function (o) { return '<button data-q9s="' + esc(key) + '" data-q9v="' + esc(o[0]) + '" class="' + (cur === o[0] ? 'on' : '') + '"' + dis + '>' + esc(o[1]) + '</button>'; }).join('') + '</div>'; };
+    var inp = function (key, ph, type, val) { return '<input data-q9k="' + esc(key) + '" type="' + (type || 'text') + '"' + (type === 'number' ? ' inputmode="numeric"' : '') + ' placeholder="' + esc(ph || '') + '" value="' + esc(val == null ? '' : val) + '"' + dis + '>'; };
+    if (x.t === 'yn') { H += seg([['Y', 'Yes'], ['N', 'No']], k, v); if (v && (v === x.bad || x.both) && x.why) H += inp(k + '_w', x.why, 'text', D[k + '_w']); if (v && v !== x.bad && x.good) H += inp(k + '_g', x.good, 'text', D[k + '_g']); }
+    else if (x.t === 'sel') { H += seg(x.o.map(function (o) { return [o, o]; }), k, v); if (x.bad && v === x.bad && x.why) H += inp(k + '_w', x.why, 'text', D[k + '_w']); }
+    else if (x.t === 'rec') { H += seg([['R', x.l === 'Recommended for issue?' ? 'Recommended for issue' : 'Recommended'], ['N', 'Not recommended']], 'rec', D.rec); if (D.rec === 'N') H += inp('rec_w', 'Because... (the rule or test that fails)', 'text', D.rec_w); }
+    else if (x.t === 'chips' || x.t === 'who') { var on2 = v || []; H += '<div class="sg wr">' + x.o.map(function (o) { return '<button data-q9c="' + esc(k) + '" data-q9v="' + esc(o) + '" class="' + (on2.indexOf(o) >= 0 ? 'on' : '') + '"' + dis + '>' + esc(o) + '</button>'; }).join('') + '</div>' + inp(k + '_o', x.t === 'who' ? 'Names, or someone else' : 'Other, or the numbers and years', 'text', D[k + '_o']); }
+    else if (x.t === 'date') H += '<div class="dt">' + inp(k, '', 'date', v) + (lock ? '' : '<button data-q9t="' + esc(k) + '">Today</button>') + '</div>';
+    else if (x.t === 'area') H += '<textarea data-q9k="' + esc(k) + '" rows="3" placeholder="' + esc(x.ph || '') + '"' + dis + '>' + esc(v || '') + '</textarea>';
+    else { H += inp(k, x.ph || (x.t === 'yr' ? 'e.g. 2005' : x.t === 'rs' ? 'Rs, in figures' : ''), x.t === 'yr' || x.t === 'num' || x.t === 'rs' ? 'number' : 'text', v); if (x.src) H += inp(k + '_s', x.srcl || 'Source and working (e.g. labour Rs 12,000 a month x 12)', 'text', D[k + '_s']); }
+    if (k === 'inc' && F.me.part === 'ph') { var X = rrX(); if (X.claimed && v && Number(String(v).replace(/[^0-9]/g, '')) !== Number(X.claimed)) H += '<div class="n a">The application says ' + esc(inr(X.claimed)) + '. Write why your figure differs: it goes in the remark.</div>' + inp('inc_d', 'Why your figure differs', 'text', D.inc_d); }
+    if (x.h) H += '<i>' + esc(x.h) + '</i>'; return H + '</div>'; }
+  function rrPart() { if (!rrOn()) return ''; var part = F.me.part, R0 = F.rr, svc = R0.svc, X = rrX(), D = rrData(), lock = RRS.lock, need = X.pdf;
+    var Q = RRQ.qs(svc, part, X), t = rrText(), L = RRQ.left(svc, part, D, X), sg = R0.sig || {}, H = [];
+    var head = { ph: 'Daftr report', nt: 'Your report as NT', da: 'Your remark as BCG' }[part] + ': ' + (RRQ.name(svc) || 'this application');
+    H.push('<div class="sec" id="rr"><h4>' + esc(head) + '</h4><div class="hi">' + (need ? 'Annexure B: a signed PDF report, and the main finding in the remark.' : 'Annexure B: a remark is enough here, no PDF.') + (R0.lim ? ' Days used: ' + R0.held + ' of your ' + R0.lim + (R0.turns > 1 ? ', your turns together' : '') + '.' : '') + ' <span id="rrsv">Saved after every answer.</span></div>');
+    if ((R0.earlier || []).length && part !== 'nt') H.push('<div class="n b"><b>Earlier applications of the same person:</b><ul>' + R0.earlier.slice(0, 5).map(function (e) { return '<li>' + esc(e.app) + ' · ' + esc(e.svc) + (e.applied ? ', ' + esc(RRQ.dmy(e.applied)) : '') + ': ' + esc(e.st) + '</li>'; }).join('') + '</ul></div>');
+    if (part === 'ph' && R0.spot) H.push('<div class="n ' + (R0.spot.known ? R0.spot.inside ? 'g' : 'r' : 'b') + '">' + esc(R0.spot.line) + '</div>');
+    if (lock) H.push('<div class="n g"><b>Signed and locked.</b> ' + esc((RRS.sig && RRS.sig.line) || '') + '</div>');
+    Q.forEach(function (x) { H.push(rrQ(x, D, lock)); });
+    if (part === 'ph' && !lock) H.push('<div class="rq"><b>Spot photo</b>' + (R0.spot ? '' : '<i>Taken at the house. Daftr checks it is inside the village and puts it in the signed PDF.</i>') + '<label class="fb"><input type="file" accept="image/*" capture="environment" id="rrph"> ' + (R0.spot ? 'Take it again' : 'Take the spot photo') + '</label><i>Photo in the gallery or on WhatsApp? Add it in Daftr, on this file: Daftr reads the place written on it. Then come back here.</i><button id="rrpl">I added it in Daftr</button></div>');
+    H.push('<h4 style="margin-top:10px">Remark Daftr makes from your answers</h4><div class="rmk" id="rrt">' + rrHi(t) + '</div>');
+    H.push('<div id="rrl">' + rrLeft(L, t) + '</div>');
+    if (need && !lock) H.push(!sg.sign ? '<div class="n a">Your sign and stamp are not in Daftr yet: Daftr app, Me, My sign and stamp. The Tehsildar approves them once.</div>' : sg.sign !== 'ok' ? '<div class="n a">' + (sg.sign === 'no' ? 'The Tehsildar asked for your sign again: Daftr app, Me, My sign and stamp.' : 'Your sign waits for the Tehsildar\'s approval.') + '</div>' : !sg.pin ? '<div class="n a">Set your own Daftr PIN first (Daftr, Me, Change PIN): the first PIN cannot sign.</div>' : '');
+    if (RRS.msg) H.push(RRS.msg);
+    var ok = !L.length && (!need || (sg.sign === 'ok' && sg.pin));
+    if (lock) H.push('<button class="s" id="rrfa">Fill again</button><button id="rrch">Change (needs a fresh signature)</button>');
+    else if (RRS.pin) H.push('<div class="rq"><b>Your Daftr PIN</b><input type="password" inputmode="numeric" autocomplete="off" maxlength="8" id="rrpin"><i>The date and time of signing are Daftr\'s own, not this phone\'s.</i></div><button class="s" id="rrgo">Sign and fill</button><button id="rrno">Cancel</button>');
+    else H.push('<button class="s" id="rrsg"' + (ok ? '' : ' disabled') + '>' + (need ? 'Sign and fill' : part === 'da' ? 'Put in the Remarks box' : 'Put in the report box') + '</button>');
+    H.push('<div class="hi">' + (need ? 'Sign and fill asks your Daftr PIN, makes the signed PDF, attaches it to Upload Report and puts the remark in the report box. Locked after signing.' : 'The remark goes in the box; Daftr keeps a copy.') + ' Then you press Submit on JanSugam yourself. Jaanch kar khud Submit dabaayein.</div></div>');
+    return H.join(''); }
+  function rrLeft(L, t) { var h = ''; if (L.length) h += '<div class="n a"><b>Still to answer:</b> ' + esc(L.slice(0, 4).join('; ')) + (L.length > 4 ? ', and ' + (L.length - 4) + ' more' : '') + '.</div>';
+    if (t.length > 1590) h += '<div class="n a">The remark is ' + t.length + ' characters: JanSugam\'s box takes about 1,600. Shorten your answers.</div>';
+    if (RRS.same) h += '<div class="n r"><b>Same remark:</b> 9 in 10 words are your remark on ' + esc(RRS.same.app) + (RRS.same.at ? ' (' + esc(RRQ.dmy(RRS.same.at)) + ')' : '') + '. Write this file\'s own facts.</div>'; return h; }
+  function rrSoft() { var t = rrText(), L = RRQ.left(F.rr.svc, F.me.part, rrData(), rrX()), a = R.getElementById('rrt'), b = R.getElementById('rrl'), c = R.getElementById('rrsg'), sg = F.rr.sig || {}, need = rrX().pdf;
+    if (a) a.innerHTML = rrHi(t); if (b) b.innerHTML = rrLeft(L, t); if (c) c.disabled = !(!L.length && (!need || (sg.sign === 'ok' && sg.pin))); }
+  /* after a typed answer: redraw once the next field has the focus, and give it back its focus (the keyboard stays up) */
+  function rrKeep() { var a = (R && R.activeElement) || document.activeElement, k = a && a.getAttribute && a.getAttribute('data-q9k'), pos = null; try { pos = a.selectionStart; } catch (e) {}
+    rrRedraw(); if (!k) return; var n = R && R.querySelector('[data-q9k="' + k + '"]'); if (!n) return; try { n.focus(); if (pos != null && n.setSelectionRange) n.setSelectionRange(pos, pos); } catch (e) {} }
+  function rrRedraw() { var el = R && R.getElementById('rr'); if (!el) return render(); var d = document.createElement('div'); d.innerHTML = rrPart(); if (d.firstChild) el.replaceWith(d.firstChild); wireRr(); }
+  var rrSameT = 0;
+  function wireRr() { if (!rrOn()) return; var D = rrData();
+    on('[data-q9s]', function (b) { var k = b.getAttribute('data-q9s'), v = b.getAttribute('data-q9v'); D[k] = D[k] === v ? '' : v; rrSave(); rrRedraw(); });
+    on('[data-q9c]', function (b) { var k = b.getAttribute('data-q9c'), v = b.getAttribute('data-q9v'), L = (D[k] || []).slice(), i = L.indexOf(v); if (i >= 0) L.splice(i, 1); else L.push(v); D[k] = L; rrSave(); rrRedraw(); });
+    on('[data-q9t]', function (b) { D[b.getAttribute('data-q9t')] = RRT(); rrSave(); rrRedraw(); });
+    [].forEach.call(R.querySelectorAll('[data-q9k]'), function (el) { var k = el.getAttribute('data-q9k'), f = function () { D[k] = el.value; rrSave(); rrSoft();
+        if (F.me.part === 'da') { clearTimeout(rrSameT); rrSameT = setTimeout(function () { T.srv('rrsame', { app_no: APP, text: rrText() }).then(function (r) { RRS.same = r && r.hit; rrSoft(); }).catch(function () {}); }, 1500); } };
+      el.addEventListener('input', f); el.addEventListener('change', function () { f(); if (/^(inc|.*_w|.*_g)$/.test(k) || el.type === 'date') setTimeout(rrKeep, 0); }); });
+    on('#rrsg', function () { if (rrX().pdf) { RRS.pin = 1; RRS.msg = ''; rrRedraw(); var p = R.getElementById('rrpin'); if (p) try { p.focus(); } catch (e) {} } else rrFill(null); });
+    on('#rrno', function () { RRS.pin = 0; rrRedraw(); });
+    on('#rrgo', function (b) { var p = R.getElementById('rrpin'), pin = p ? p.value : ''; if (!/^\d{4,8}$/.test(pin)) { RRS.msg = '<div class="n r">Type your Daftr PIN.</div>'; return rrRedraw(); }
+      busy(b, 'Signing', async function () { try { await rrFill(pin); } catch (e) { RRS.msg = '<div class="n r">' + esc(e && e.message || e) + '</div>'; RRS.pin = /PIN/i.test(String(e && e.message)) ? 1 : 0; rrRedraw(); } }); });
+    on('#rrfa', function (b) { busy(b, 'Filling', async function () { try { await rrFill('again'); } catch (e) { RRS.msg = '<div class="n r">' + esc(e && e.message || e) + '</div>'; rrRedraw(); } }); });
+    on('#rrch', function () { if (!window.confirm || window.confirm('Change the signed report? It needs a fresh signature.')) T.srv('rrsave', { app_no: APP, part: F.me.part, svc: F.rr.svc, data: D, remark: rrText(), unlock: 1 }).then(function () { RRS.lock = 0; RRS.sig = null; F.rr.mine = Object.assign(F.rr.mine || {}, { signed_at: '', sig_line: '' }); rrRedraw(); }).catch(function (e) { RRS.msg = '<div class="n r">' + esc(e.message) + '</div>'; rrRedraw(); }); });
+    on('#rrpl', function (b) { busy(b, 'Looking', async function () { try { var q = await T.srv('file', { portal: 'js', app_no: APP }), n = q && q.rr && q.rr.spot, o = F.rr.spot; if (n) F.rr.spot = n; RRS.msg = !n ? '<div class="n a">No photo of the spot is in Daftr for this application yet.</div>' : o && o.at === n.at ? '<div class="n b">This is the photo that was already here.</div>' : ''; } catch (e) { RRS.msg = '<div class="n r">' + esc(e && e.message || e) + '</div>'; } rrRedraw(); }); });
+    var ph = R.getElementById('rrph'); if (ph) ph.addEventListener('change', function () { var f = ph.files && ph.files[0]; if (!f) return; RRS.msg = '<div class="n b">Saving the photo...</div>'; rrRedraw(); rrPhoto(f).then(function (r) { F.rr.spot = r.spot ? Object.assign({ line: r.line }, r.spot) : { line: r.line }; RRS.msg = ''; rrRedraw(); }).catch(function (e) { RRS.msg = '<div class="n r">' + esc(e && e.message || e) + '</div>'; rrRedraw(); }); });
+  }
+  function rrGeo() { return new Promise(function (res) { if (!navigator.geolocation) return res(null); var done = 0, t = setTimeout(function () { if (!done) { done = 1; res(null); } }, 6000);
+    try { navigator.geolocation.getCurrentPosition(function (p) { if (done) return; done = 1; clearTimeout(t); res({ lat: p.coords.latitude, lng: p.coords.longitude }); }, function () { if (!done) { done = 1; clearTimeout(t); res(null); } }, { enableHighAccuracy: true, timeout: 5500, maximumAge: 120000 }); } catch (e) { clearTimeout(t); res(null); } }); }
+  async function rrPhoto(file) { var url = await new Promise(function (res, rej) { var r = new FileReader(); r.onload = function () { res(r.result); }; r.onerror = function () { rej(new Error('The photo could not be read.')); }; r.readAsDataURL(file); });
+    var im = await rrImg(url); if (!im) throw new Error('The photo could not be read.'); var k = Math.min(1, 1280 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+    var g = await rrGeo(); return T.srv('rrphoto', { app_no: APP, img: c.toDataURL('image/jpeg', 0.7), lat: g ? g.lat : '', lng: g ? g.lng : '' }); }
+  function rrImg(src) { return new Promise(function (res) { if (!src) return res(null); var im = new Image(); im.onload = function () { res(im); }; im.onerror = function () { res(null); }; im.src = src; }); }
+  function rrUp() { var M = labels().filter(function (m) { return m.el.type === 'file' && !(host && host.contains(m.el)); }); var hit = M.filter(function (m) { return /Upload Report/i.test(m.t); })[0] || M.filter(function (m) { return /report/i.test(m.t) && /pdf/i.test(m.t); })[0] || M.filter(function (m) { return /pdf/i.test(m.t) && !/additional/i.test(m.t); })[0];
+    return hit ? hit.el : null; }
+  /** Sign and fill: pin = the Daftr PIN, 'again' = fill once more from the signed report, null = a remark only (no PDF, no PIN) */
+  async function rrFill(pin) { var part = F.me.part, R0 = F.rr, X = rrX(), D = rrData(), t = rrText(), did = [], you = [], s = null;
+    var left = RRQ.left(R0.svc, part, D, X); if (left.length && pin !== 'again') throw new Error('Still to answer: ' + left.slice(0, 3).join('; ') + '.');
+    if (X.pdf) { s = await T.srv('rrsign', { app_no: APP, part: part, pin: pin === 'again' ? '' : pin, data: pin === 'again' ? null : D, remark: pin === 'again' ? null : t, svc: R0.svc, again: pin === 'again' ? 1 : 0 });
+      RRS.lock = 1; RRS.sig = { line: s.line, at: s.at }; RRS.pin = 0; F.rr.mine = Object.assign(F.rr.mine || {}, { signed_at: s.at, sig_line: s.line, data: D, remark: s.remark || t }); t = s.remark || t; }
+    else await T.srv('rrsave', { app_no: APP, part: part, svc: R0.svc, data: D, remark: t });
+    var bx = remarkBox(part); if (bx) { putIn(bx, t); did.push((labelFor(bx) || 'Report box') + ': the remark put in'); } else you.push('No report box found on this form: copy the remark from here.');
+    if (X.pdf && s) { var inp = rrUp(); var pdf = await rrPdf(s, D, X, t, inp); var nm = String(APP).replace(/\//g, '-') + ' ' + (part === 'nt' ? 'NT' : 'Patwari') + ' report.pdf';
+      if (!inp) { you.push('No Upload Report box on this form.'); }
+      else { var kb = Math.round(pdf.length / 1024); if (RRS.max && kb > RRS.max) you.push('The signed PDF is ' + kb + ' KB; JanSugam takes up to ' + RRS.max + ' KB. Not attached.'); else { putFile(inp, pdf, nm); did.push((labelFor(inp) || 'Upload Report') + ': the signed PDF attached (' + kb + ' KB)'); var an = document.getElementById(inp.id + '_additionalDoc'); if (an && !an.value) setVal(an, part === 'nt' ? 'Naib Tehsildar report' : 'Patwari report'); } } }
+    T.srv('rrfill', { app_no: APP, part: part }).catch(function () {}); LS.set('daftrRr:' + APP + ':' + part, null);
+    RRS.msg = '<div class="n g"><b>Filled.</b><ul>' + did.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>' + (you.length ? '<div class="n a"><ul>' + you.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>' : '') + '<div class="hi">Check, then press Submit on JanSugam yourself. Jaanch kar khud Submit dabaayein.</div>';
+    rrRedraw(); try { (bx || document.getElementById('SubmitButton') || document.body).scrollIntoView({ block: 'center' }); } catch (e) {} }
+  /** the signed report: one A4 page (the answers, the remark, the spot photo, the sign and stamp with Daftr's date written in) */
+  async function rrPdf(s, D, X, t, inp) { var W = 1240, HH = 1754, M = 90, c = document.createElement('canvas'); c.width = W; c.height = HH; var g = c.getContext('2d'), part = F.me.part, R0 = F.rr, ap = (F._rd && F._rd.app) || {}, st = s0();
+    g.fillStyle = '#fff'; g.fillRect(0, 0, W, HH); g.fillStyle = '#111'; g.textBaseline = 'alphabetic';
+    var font = function (sz, b) { g.font = (b ? 'bold ' : '') + sz + 'px Arial, Helvetica, sans-serif'; };
+    var lines = function (text, w) { var L = [], l = ''; String(text || '').replace(/[–—]/g, '-').split(/\s+/).forEach(function (x) { var tt = l ? l + ' ' + x : x; if (l && g.measureText(tt).width > w) { L.push(l); l = x; } else l = tt; }); if (l) L.push(l); return L; };
+    var y = 100, post = String(R0.post || (part === 'nt' ? 'Naib Tehsildar' : 'Patwari'));
+    font(36, 1); g.textAlign = 'center'; g.fillText(part === 'nt' ? 'REPORT OF THE NAIB TEHSILDAR' : 'REPORT OF THE ' + post.toUpperCase(), W / 2, y); y += 46;
+    font(26); g.fillText((RRQ.name(R0.svc) || 'Certificate') + ' · Application No. ' + APP, W / 2, y); y += 52; g.textAlign = 'left';
+    var who = [ap.name || st.name || '', ap.father || st.father ? 'parentage ' + (ap.father || st.father) : '', X.village ? 'R/o ' + X.village : '', R0.tehsil ? 'Tehsil ' + R0.tehsil : ''].filter(Boolean).join(', ');
+    font(24); lines('Applicant: ' + (who || '[as in the application]'), W - 2 * M).forEach(function (l) { g.fillText(l, M, y); y += 32; });
+    y += 6; g.strokeStyle = '#333'; g.lineWidth = 2; g.beginPath(); g.moveTo(M, y); g.lineTo(W - M, y); g.stroke(); y += 40;
+    var c2 = M + 440, w2 = W - M - c2; RRQ.rows(R0.svc, part, D, X).forEach(function (r) { font(22, 1); var A = lines(r[0], c2 - M - 24); font(22); var B = lines(r[1], w2), n = Math.max(A.length, B.length); if (y + n * 29 > 1150) return;
+      font(22, 1); A.forEach(function (l, i) { g.fillText(l, M, y + i * 29); }); font(22); B.forEach(function (l, i) { g.fillText(l, c2, y + i * 29); }); y += n * 29 + 12; });
+    y += 14; font(24, 1); g.fillText('Remark', M, y); y += 34; font(22); lines(t, W - 2 * M).slice(0, 10).forEach(function (l) { g.fillText(l, M, y); y += 29; });
+    var by = Math.max(y + 40, 1330), ph = s.photo ? await rrImg(s.photo) : null;
+    if (ph) { var pw = 400, phh = Math.round(ph.height * pw / ph.width); if (phh > 300) { phh = 300; pw = Math.round(ph.width * phh / ph.height); } g.drawImage(ph, M, by, pw, phh); font(17); lines(s.photoLine || 'Spot photo', 460).slice(0, 3).forEach(function (l, i) { g.fillText(l, M, by + phh + 24 + i * 21); }); }
+    var sg = await rrImg(s.sign), sp = await rrImg(s.stamp), sx = W - M;
+    if (sp) { var spw = 230, sph = Math.round(sp.height * spw / sp.width); if (sph > 200) { sph = 200; spw = Math.round(sp.width * sph / sp.height); } g.drawImage(sp, sx - 560, by + 10, spw, sph); }
+    if (sg) { var sw = 300, sh2 = Math.round(sg.height * sw / sg.width); if (sh2 > 140) { sh2 = 140; sw = Math.round(sg.width * sh2 / sg.height); } g.drawImage(sg, sx - sw, by + 30, sw, sh2);
+      /* the real date of reporting, written by Daftr into the sign (his decision 22 Dec, 12:17 PM): it cannot be typed */
+      g.save(); g.fillStyle = '#1E3A8A'; font(26, 1); g.translate(sx - sw + 6, by + 30 + sh2 + 30); g.rotate(-0.04); g.fillText(s.date || '', 0, 0); g.restore(); }
+    font(23, 1); g.textAlign = 'right'; g.fillText(post, sx, by + 250); font(21); g.fillText(R0.name || '', sx, by + 280); g.textAlign = 'left';
+    g.fillStyle = '#333'; font(19); lines(s.line || '', W - 2 * M).forEach(function (l, i) { g.fillText(l, M, HH - 96 + i * 24); });
+    RRS.max = inp ? parseFloat(((inp.parentNode && inp.parentNode.querySelector('[name=doc_maxImageSize]')) || {}).value || '0') || 0 : 0;
+    var q = 0.75, b = null; for (var k = 0; k < 5; k++) { var u = c.toDataURL('image/jpeg', q), bs = atob(u.split(',')[1]); b = new Uint8Array(bs.length); for (var i = 0; i < bs.length; i++) b[i] = bs.charCodeAt(i); if (!RRS.max || b.length / 1024 < RRS.max * 0.9) break; q = Math.max(0.3, q - 0.12); }
+    return pdfOf([{ bytes: b, w: W, h: HH }]); }
+  /* faults on this file (the 12 checks of the office order), for every official who opens it: the official, the BCG and the Tehsildar */
+  function rrFaults() { var L = (F.rrf || (F.rr && F.rr.faults) || []); if (!L.length) return '';
+    var W = { ph: 'Patwari', gq: 'Girdawar', nt: 'NT', da: 'BCG', teh: 'Tehsildar' };
+    return '<div class="sec"><h4>Faults on this file (' + L.length + ')</h4><ul>' + L.slice(0, 12).map(function (f) { return '<li><b>' + esc(W[f.post] || 'Step') + (rrFt(f) === f.text ? ':' : ', ' + esc(f.w) + ':') + '</b> ' + esc(f.text) + '</li>'; }).join('') + '</ul><div class="hi">Shown to the official, the BCG and the Tehsildar' + (F.rr && F.rr.order ? '; counted in the Saturday review.' : '. Counted once the office order\'s date is set.') + '</div></div>'; }
+  /* the Tehsildar before deciding: each step's report, the PDF where needed, its faults; Return for proper reports */
+  function rrTeh() { if (!(F && F.rr && F.me && F.me.part === 'teh')) return ''; var R0 = F.rr, st = (R0.steps || []).filter(function (s) { return s.post !== 'teh' && (s.kind === 'rep' || s.kind === 'put'); }), L = F.rrf || R0.faults || [], W = { ph: 'Patwari', gq: 'Girdawar', nt: 'Naib Tehsildar', da: 'BCG' };
+    if (!st.length && !L.length) return '';
+    var H = ['<div class="sec" id="rrteh"><h4>Reports on this file</h4>'];
+    st.forEach(function (s) { var fl = L.filter(function (f) { return f.post === s.post && (!f.at || !s.p || f.at === s.p); }), need = (R0.need || {})[s.post] === 'pdf';
+      H.push('<div class="rk"><b>' + esc(W[s.post] || s.post) + '</b> <span>' + esc(s.p ? rrDmy(s.p) : '') + (need ? (s.pdf === '1' ? ' · signed PDF attached' : s.pdf === '0' ? ' · no PDF' : '') : '') + '</span>' + (s.text ? '<p>' + esc(clip(s.text, 300)) + '</p>' : '<p class="nil">' + (s.read ? 'No remark.' : 'Not read yet.') + '</p>') + (fl.length ? '<div class="n r">' + fl.map(function (f) { return esc(rrFt(f)); }).join('<br>') + '</div>' : '') + '</div>'); });
+    if (L.length) H.push('<button class="s" id="rrret">Return for proper reports</button><button id="rrasis">Decide as it is</button><div class="hi">Daftr writes the return note naming each fault. You choose whom it goes to and press Submit on JanSugam. Either way, the faults go to Saturday\'s review.</div>');
+    H.push('</div>'); return H.join(''); }
+  function rrRetText() { var L = F.rrf || (F.rr && F.rr.faults) || [], W = { ph: 'Patwari', gq: 'Girdawar', nt: 'Naib Tehsildar', da: 'BCG' }, n = 0;
+    return 'Returned for proper reports. ' + L.slice(0, 8).map(function (f) { return (++n) + '. ' + (W[f.post] || 'Report') + ': ' + String(f.text).replace(/[.]+$/, '') + '.'; }).join(' ') + ' Report afresh with your own finding, its source, and the reason for any delay, as directed in the office order.'; }
+  function wireRrTeh() { on('#rrret', function (b) { var o = null; try { o = pbOpt(function (x, l, tl) { return /back|return|revert|dealing|naib|patwari/i.test(l + ' ' + tl) && !/citizen|applicant|edit|issue|approv|reject/i.test(l + ' ' + tl); }); } catch (e) {}
+      if (o) return busy(b, 'Filling', async function () { await decide(o, rrRetText()); });
+      var bx = remarkBox('teh'); if (bx) putIn(bx, rrRetText()); else note('a', 'No remark box found on this form.'); note('a', 'Choose on the form whom it goes back to.'); });
+    on('#rrasis', function () { var el = R.getElementById('rrteh'); if (el) el.querySelectorAll('.n.r').forEach(function (x) { x.style.display = 'none'; }); }); }
+  /* the unused "PH" login on the NT's form: marked, with the halqa's own login named (his 17 Dec answer: PH Dhandal) */
+  function rrDead() { var R0 = F && F.rr, d = R0 && R0.dead; if (!d || !(d.logins || []).length) return ''; var bad = [], N = d.logins.map(norm);
+    [].forEach.call(document.querySelectorAll('input[type=radio][data-type=user],input[type=radio][name*=user i]'), function (r) { var l = lab(r) || r.value || ''; if (N.indexOf(norm(String(l).replace(/\s*designation\s*:.*$/i, ''))) >= 0) { bad.push(r); mark(r.closest('label') || r, RED); } });
+    if (!bad.length) return ''; var on2 = bad.some(function (r) { return r.checked; });
+    return '<div class="n ' + (on2 ? 'r' : 'a') + '"><b>Sending it to the "' + esc(d.logins[0]) + '" login?</b> Nobody works on that login' + (d.n ? ': ' + d.n + (d.n === 1 ? ' file is' : ' files are') + ' stuck there now' : '') + '.' + (d.to ? ' Send it to ' + esc(d.to) + ' instead.' : ' Send it to the Patwari of the halqa instead.') + '</div>'; }
 
   /* which step caused the delay (his idea 4, 19 Dec 3:10 PM): each step over its time, as the Saturday scorecard counts it */
   function delayPart() { var C = (s0().caused || []).filter(function (c) { return c.over > 0; }); if (!C.length) return '';
@@ -1270,19 +1590,24 @@ function daftrPanel(T) {
     on('#ib', function () { SS.del('daftrSign'); openInbox(S); }); on('#hd', function () { SS.del('daftrSign'); SS.set('daftrStay', 1); tog(false); });
     if (auto) setTimeout(function () { if (!SS.get('daftrStay')) openInbox(S); SS.del('daftrStay'); }, 1500); else tog(true);
     return true; }
-  function openInbox(S) { SS.set('daftrInbox', { svc: S.svc || '', name: S.name || '', task: S.task || '', t: Date.now() }); var sl = svcSel(document); if (sl && byIN(document, 'taskIdBox')) return inboxPick(); inbox(); }
+  function openInbox(S) { SS.set('daftrInbox', { svc: S.svc || '', name: S.name || '', task: S.task || '', tname: S.tname || '', app: S.app || '', wide: S.wide || 0, pool: S.pool || 0, pile: S.pile || 0, t: Date.now() }); var sl = svcSel(document); if (sl && byIN(document, 'taskIdBox') && !SENT()) return inboxPick(); inbox(); }
   /** on the Inbox page: the service, then the task he came from, chosen as he would; JanSugam then shows the list */
-  async function inboxPick() { var I = SS.get('daftrInbox'), sl = svcSel(document), tb = byIN(document, 'taskIdBox'); if (!I || !sl || !tb) return false; SS.del('daftrInbox'); if (Date.now() - I.t > 180000) return false;
+  async function inboxPick() { if (SENT()) return false; var I = SS.get('daftrInbox'), sl = svcSel(document), tb = byIN(document, 'taskIdBox'); if (!I || !sl || !tb) return false; SS.del('daftrInbox'); if (Date.now() - I.t > 180000) return false;
     var o = [].find.call(sl.options, function (x) { return I.svc && String(x.value).split('-')[0] === String(I.svc); }) || [].find.call(sl.options, function (x) { return I.name && norm(txt(x)).indexOf(norm(svcShort(I.name))) >= 0; });
-    if (!o) { bar('Inbox', svcShort(I.name) + ' is not in your Inbox list now. Choose a service.'); return true; }
+    if (!o) { if (I.pile) return pileGo(1); if (I.app) return notHere(SS.get('daftrNext') || { app: I.app }); bar('Inbox', svcShort(I.name) + ' is not in your Inbox list now. Choose a service.'); return true; }
     bar('Opening your Inbox: ' + svcShort(I.name), 'Daftr is choosing the service and your task.');
     if (sl.value !== o.value) setVal(sl, o.value); else sl.dispatchEvent(new Event('change', { bubbles: true }));
     var opts = function () { return [].filter.call(tb.options, function (x) { return x.value && x.value !== '-1'; }); };
     for (var w = 0; w < 40 && !opts().length; w++) await sleep(250);
-    var L = opts(), t = L.find(function (x) { return I.task && String(x.value).split('-')[0] === String(I.task); }) || L.find(function (x) { return /issuing/i.test(txt(x)); }) || L.find(function (x) { return /^\s*tehsildar\s*$/i.test(txt(x)); }) || (L.length === 1 ? L[0] : null);
+    var L = opts(), POOL = /issuing|pool|bulk/i, t0 = I.tname && (L.find(function (x) { return norm(txt(x)) === norm(I.tname); }) || L.find(function (x) { return norm(txt(x)).indexOf(norm(I.tname)) >= 0; })) || null;
+    if (I.pool) { t0 = L.find(function (x) { return POOL.test(txt(x)) && norm(txt(x)) !== norm(I.tname); }) || null; if (!t0) return pileGo(1); }   // 30.0 the pile: this service has no second list
+    var t = L.find(function (x) { return I.task && String(x.value).split('-')[0] === String(I.task); }) || t0 || L.find(function (x) { return /issuing/i.test(txt(x)); }) || L.find(function (x) { return /^\s*tehsildar\s*$/i.test(txt(x)); }) || (L.length === 1 ? L[0] : null);
     if (!t) { bar('Inbox: ' + svcShort(I.name), L.length ? 'Choose your task in the list.' : 'JanSugam gave no task for this service now.'); try { tb.scrollIntoView({ block: 'center' }); } catch (e) {} mark(tb, SAFF); return true; }
     bar('Opening your Inbox: ' + svcShort(I.name), txt(t)); setVal(tb, t.value);
+    /* 30.0 the file asked for in Daftr is not in the first list: its number in JanSugam's own box, or every date */
+    if (I.wide) { var rn = byIN(document, 'refNo'), fd = byIN(document, 'fromDate'); if (rn) setVal(rn, I.wide === 1 ? I.app || '' : ''); if (fd) setVal(fd, '01/01/2017'); }
     /* 27.1.7: then press Get Data, as he would (his ask 20 Dec 11:49 AM) */
+    if (I.pile) { var P3 = SS.get('daftrPile30'); if (P3) { P3.g = 1; SS.set('daftrPile30', P3); } }
     await sleep(500); var gd = [].find.call(document.querySelectorAll('button,input[type=button],input[type=submit],a'), function (x) { return /get\s*data/i.test(txt(x) || x.value || ''); });
     if (gd) { bar('Opening your Inbox: ' + svcShort(I.name), txt(t) + ' · Get Data'); gd.click(); } else bar('Inbox: ' + svcShort(I.name), 'Press Get Data.');
     return true; }
@@ -1291,16 +1616,118 @@ function daftrPanel(T) {
   function inbox() { var a = [].filter.call(document.querySelectorAll('a'), function (x) { return /^\s*inbox\s*$/i.test(txt(x)); })[0]; if (a) { a.click(); return; }
     var f = document.createElement('form'); f.method = 'POST'; f.action = 'approvalServiceList.do'; var h = document.createElement('input'); h.type = 'hidden'; h.name = 'OWASP_CSRFTOKEN'; h.value = tok(); f.appendChild(h); document.body.appendChild(f); f.submit(); }
   /* on a list: the next file, or the file the person was on before logging in again, is marked */
+  var hasApp = function (t, app) { for (var i = t.indexOf(app); i >= 0; i = t.indexOf(app, i + 1)) if (!/\d/.test(t.charAt(i + app.length))) return true; return false; };   // 30.0 the whole number: .../2068 is not .../20680
   /** the smallest element on the page that shows this application number (its row if it is in a table) */
-  function findApp(app) { var hit = null, bl = 1e9; [].forEach.call(document.querySelectorAll('a,td,span,label,li'), function (el) { if (host && host.contains(el)) return; var t = txt(el); if (t.length < bl && t.indexOf(app) >= 0) { hit = el; bl = t.length; } }); return hit && (hit.closest('tr') || hit); }
+  function findApp(app) { var hit = null, bl = 1e9; [].forEach.call(document.querySelectorAll('a,td,span,label,li'), function (el) { if (host && host.contains(el)) return; var t = txt(el); if (t.length < bl && hasApp(t, app)) { hit = el; bl = t.length; } }); return hit && (hit.closest('tr') || hit); }
   function markNext() { var N = SS.get('daftrNext'); if (!N || Date.now() - N.t > 1800000) return false; var want = N.app, hit = findApp(want);
-    bar('Next: ' + want, hit ? 'Marked in the list below. Tap it to open.' : 'Not on this page. Open its service and task in the Inbox.'); if (hit) { mark(hit, SAFF); try { hit.scrollIntoView({ block: 'center' }); } catch (e) {} SS.del('daftrNext'); }
+    bar('Next: ' + want, hit ? 'Marked in the list below. Tap it to open.' : PORTAL === 'js' ? 'Not on this page. Open its service and task in the Inbox.' : 'Not on this page. Open the list it is in.'); if (hit) { mark(hit, SAFF); try { hit.scrollIntoView({ block: 'center' }); } catch (e) {} SS.del('daftrNext'); }
     sheet('<div class="sec"><div class="n b">' + esc(want) + (N.svc ? ' · ' + esc(N.svc) : '') + (N.village ? ' · ' + esc(N.village) : '') + '</div><button id="mf">My files</button><button id="hd">Hide</button></div>');
     on('#mf', function () { T.open && T.open('pnl27', { tab: 'mine' }); }); on('#hd', function () { SS.del('daftrNext'); tog(false); host && (host.style.display = 'none'); }); return true; }
+  /* ---------- 30.0 the very file asked for in Daftr (Pushpak, 24 Dec 2026: "are you thorough with ... interlinkages of every application") ----------
+   * A tap in Daftr opens the Inbox at the file's service and task and presses that file's own "Take Action"; on the form the remark made
+   * ready in Daftr is filled. A file waiting in the common pool needs Pull first: the official presses that. Submit is always theirs. */
+  function dtAll() { [].forEach.call(document.querySelectorAll('.dt-length select,.dataTables_length select'), function (s) { var o = [].slice.call(s.options), b = o.find(function (x) { return x.value === '-1'; }) || o.sort(function (x, y) { return Number(y.value) - Number(x.value); })[0]; if (b && s.value !== b.value) setVal(s, b.value); }); }
+  function rowOf30(app) { var tr = findApp(app); if (!tr || tr.tagName !== 'TR') return tr ? { tr: tr } : null;
+    var A = [].slice.call(tr.querySelectorAll('a,button,input[type=button]')), nm = function (x) { return txt(x) || x.value || ''; };
+    return { tr: tr, open: A.find(function (x) { return /take\s*action/i.test(nm(x)); }) || null, pull: A.find(function (x) { return /^\s*pull\s*$/i.test(nm(x)); }) || null }; }
+  async function find30(app) { dtAll(); await sleep(150); var X = rowOf30(app); if (X) return X;
+    var q = document.querySelector('.dt-search input,.dataTables_filter input'); if (!q) return null;   // the list's own search box: rows on its other pages
+    setVal(q, app.split('/').pop()); q.dispatchEvent(new Event('keyup', { bubbles: true })); await sleep(350); X = rowOf30(app); if (!X) { setVal(q, ''); q.dispatchEvent(new Event('keyup', { bubbles: true })); } return X; }
+  /* 30.1 (his words 1 Jan 2027: "exploring pending files or older files inside daftr, jumping to them on the actual portals"): a file that is not
+   * in the Inbox (issued, rejected, with someone else) is opened from JanSugam's own Sent Applications, to read: its service, each task there,
+   * its day of application and its number. Nothing can be submitted from that page. */
+  var SENT = function () { return /wfpapproved/i.test(location.pathname); };
+  function sentGo(N) { SS.del('daftrNext'); SS.set('daftrSent', { app: N.app, svc: N.sv || '', name: N.sn || '', ap: N.ap || '', who: N.who || '', st: N.st || '', tn: N.tn || '', done: N.done || 0, n: 0, t: Date.now() }); bar('Opening ' + N.app, 'Not in your Inbox. Daftr is looking in Sent Applications.'); if (SENT() && svcSel(document)) return sentPick(); sentOpen(); return true; }
+  function sentOpen() { var a = [].filter.call(document.querySelectorAll('a'), function (x) { return /^\s*sent\s+applications?\s*$/i.test(txt(x)); })[0]; if (a) { a.click(); return; }
+    var f = document.createElement('form'); f.method = 'POST'; f.action = 'wfpapprovedServiceList.do'; var h = document.createElement('input'); h.type = 'hidden'; h.name = 'OWASP_CSRFTOKEN'; h.value = tok(); f.appendChild(h); document.body.appendChild(f); f.submit(); }
+  var viewOf = function (tr) { return tr && tr.querySelector('a[onclick*="viewDetail"],button[onclick*="viewDetail"]'); };
+  async function sentPick() { var I = SS.get('daftrSent'); if (!I) return false; if (Date.now() - I.t > 180000) { SS.del('daftrSent'); return false; } if (!SENT()) return false;
+    dtAll(); await sleep(150); var hit = findApp(I.app), v = viewOf(hit); if (v) { SS.del('daftrSent'); bar('Opening ' + I.app, 'From Sent Applications, to read.'); mark(hit, SAFF); v.click(); return true; }
+    if (hit && hit.tagName === 'TR') { SS.del('daftrSent'); mark(hit, SAFF); try { hit.scrollIntoView({ block: 'center' }); } catch (e) {} bar(I.app, 'Found in Sent Applications. Tap it to open.'); return true; }
+    var sl = svcSel(document), tb = byIN(document, 'taskIdBox'); if (!sl || !tb) { if ((I.b = (I.b || 0) + 1) > 2) return notHere(I); SS.set('daftrSent', I); sentOpen(); return true; }
+    var o = [].find.call(sl.options, function (x) { return I.svc && String(x.value).split('-')[0] === String(I.svc); }) || [].find.call(sl.options, function (x) { return I.name && norm(txt(x)).indexOf(norm(svcShort(I.name))) >= 0; }); if (!o) return notHere(I);
+    if (sl.value !== o.value) setVal(sl, o.value); else sl.dispatchEvent(new Event('change', { bubbles: true }));
+    var opts = function () { return [].filter.call(tb.options, function (x) { return x.value && x.value !== '-1'; }); }; for (var w = 0; w < 40 && !opts().length; w++) await sleep(250); if (w < 40) await sleep(200);
+    var L = opts(), rank = function (x) { var t = txt(x); return /issuing/i.test(t) ? 0 : /pool|bulk/i.test(t) ? 1 : /reject/i.test(t) ? 2 : 3; }; L.sort(function (a, b) { return rank(a) - rank(b); }); if (I.n >= L.length || I.n > 5) return notHere(I);
+    var t = L[I.n]; I.n++; I.t = Date.now(); SS.set('daftrSent', I); bar('Opening ' + I.app, 'Sent Applications: ' + svcShort(I.name) + ', ' + txt(t)); setVal(tb, t.value);
+    var by = [].find.call(document.querySelectorAll('input[type=radio]'), function (x) { return x.id === 'actionTakenas1' || /submission\s*date/i.test(lab(x) || ''); }); if (by && !by.checked) by.click();
+    var dd = function (d, n) { var x = new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString(); return x.slice(8, 10) + '/' + x.slice(5, 7) + '/' + x.slice(0, 4); }, fd = byIN(document, 'fromDate'), td = byIN(document, 'toDate'), rn = byIN(document, 'refNo'), day = /^\d{4}-\d\d-\d\d$/.test(I.ap) ? I.ap : '';
+    if (fd) setVal(fd, day ? dd(day, -1) : '01/01/2017'); if (td && day) { var nw = new Date(Date.now() + 19800000).toISOString().slice(0, 10); setVal(td, day >= nw ? dd(nw, 0) : dd(day, 1)); } if (rn) setVal(rn, I.app);
+    await sleep(400); var gd = [].find.call(document.querySelectorAll('button,input[type=button],input[type=submit],a'), function (x) { return !(host && host.contains(x)) && /get\s*data/i.test(txt(x) || x.value || ''); }); if (!gd) return notHere(I); gd.click();
+    for (var k = 0; k < 24; k++) { await sleep(500); var h2 = findApp(I.app); if (h2 && viewOf(h2)) return sentPick(); } return sentPick(); }   // the list can come without a new page
+  function notHere(N) { SS.del('daftrNext'); SS.del('daftrSent'); var w = N.done ? 'It is finished: its way and remarks are in Daftr.' : N.st === 'APPL' ? 'It is with the applicant for correction.' : N.who ? 'At Daftr\'s last reading it was with ' + N.who + (N.tn ? ' (' + short(N.tn) + ')' : '') + '.' : '';
+    bar('Not on this login: ' + N.app, w || 'JanSugam does not show it to this login now.');
+    sheet('<div class="sec"><div class="n a">JanSugam does not show ' + esc(N.app) + ' in the Inbox or the Sent Applications of this login. ' + esc(w) + '</div><button class="s" id="ag">Look again</button>' + (T.open ? '<button id="od">Open in Daftr</button>' : '') + '<button id="hd">Hide</button></div>');
+    on('#od', function () { T.open('c25f', { app: N.app }); }); on('#ag', function () { SS.set('daftrNext', { app: N.app, t: Date.now() }); nextGo(); }); on('#hd', function () { tog(false); host && (host.style.display = 'none'); }); tog(true); return true; }
+  var NG = 0;
+  async function nextGo() { if (NG) return true; NG = 1; try { return await nextGo1(); } finally { NG = 0; } }
+  async function nextGo1() { var N = SS.get('daftrNext'); if (!N || Date.now() - N.t > 1800000) return false; if (PORTAL === 'rp') return rpGo(N); if (PORTAL !== 'js') return markNext(); if (N.app === 'PILE') return pileGo();
+    var X = await find30(N.app);
+    if (X && X.open) { SS.del('daftrNext'); bar('Opening ' + N.app, 'JanSugam is opening this file.'); mark(X.tr, SAFF); X.open.click(); return true; }
+    if (X && X.pull) { N.t = Date.now(); SS.set('daftrNext', N); bar('Press Pull on this file', N.app + ' is in the common list. After Pull, Daftr opens it.'); mark(X.tr, SAFF); try { X.pull.scrollIntoView({ block: 'center' }); } catch (e) {} return true; }
+    if (X && SENT() && viewOf(X.tr)) { SS.del('daftrNext'); mark(X.tr, SAFF); viewOf(X.tr).click(); return true; }
+    if (X) return markNext();
+    if (!N.sv) { try { var q = await T.srv('find30', { app_no: N.app }); N.sv = q.svc; N.sn = q.name; N.tn = q.task; N.who = q.who; N.st = q.st; N.ap = q.ap; N.done = q.done; } catch (e) { return markNext(); } }
+    if (N.done || (N.tr = (N.tr || 0) + 1) > 3) return sentGo(N);
+    SS.set('daftrNext', N); bar('Opening ' + N.app, 'Daftr is going to it in your Inbox.'); openInbox({ svc: N.sv, name: N.sn, tname: N.tn, app: N.app, wide: N.tr - 1 }); return true; }
+  /** a file asked for while another file's form is open: the official says so first, their typing is not lost by itself */
+  function other30(app) { var one = KIND === 'form' || KIND === 'fard'; if (!one || !APP) { bar('Finish or leave this page first', app === 'PILE' ? 'The certificates to issue wait.' : app + ' waits.'); sheet('<div class="sec"><div class="n a">You asked for ' + (app === 'PILE' ? 'the certificates to issue' : esc(app)) + '. This page is for several applications and is not submitted yet.</div><button class="s" id="oo">Leave it, open ' + (app === 'PILE' ? 'them' : esc(app.split('/').pop())) + '</button><button id="ox">Stay on this page</button></div>');
+      on('#oo', function () { SS.set('daftrNext', { app: app, t: Date.now() }); nextGo(); }); on('#ox', function () { SS.del('daftrNext'); tog(false); boot(); }); tog(true); return; }
+    bar('Another file is open here: ' + APP, app === 'PILE' ? 'The certificates to issue wait.' : app + ' waits.'); sheet('<div class="sec"><div class="n a">You asked for ' + (app === 'PILE' ? 'the certificates to issue' : esc(app)) + '. The form of ' + esc(APP) + ' is open; what you typed in it is not saved.</div><button class="s" id="oo">Leave this one, open ' + (app === 'PILE' ? 'them' : esc(app.split('/').pop())) + '</button><button id="ox">Stay on this file</button></div>');
+    on('#oo', function () { SS.set('daftrNext', { app: app, t: Date.now() }); nextGo(); }); on('#ox', function () { SS.del('daftrNext'); if (PORTAL === 'rp') { tog(false); return boot(); } drawBar(); render(); tog(false); }); tog(true); }
+  /* 30.1 the same on Revenue Plus: from the page after the login to the Dashboard, the list the file is in (Pending, Disposed, Reverted) and its
+   * service, View, and the file's own Process, which only opens it */
+  var RPW = { P: 'Pending', D: 'Disposed', R: 'Reverted' };
+  async function rpGo(N) { SS.set('daftrNext', N); var R1 = [].filter.call(document.querySelectorAll('input[type=radio][name*="rblResultType"]'), vis), keepN = function () { N.t = Date.now(); SS.set('daftrNext', N); };
+    var take = function () { var hit = findApp(N.app); if (!hit || hit.tagName !== 'TR') return false; var b = [].find.call(hit.querySelectorAll('input[type=submit],input[type=button],button,a'), function (x) { return /^\s*(process|open|view)\s*$/i.test(txt(x) || x.value || ''); });
+      SS.del('daftrNext'); mark(hit, SAFF); if (b) { bar('Opening ' + N.app, 'Revenue Plus is opening this file.'); b.click(); } else { bar(N.app, 'Marked in the list below.'); try { hit.scrollIntoView({ block: 'center' }); } catch (e) {} } return true; };
+    if (R1.length && take()) return true;
+    if (!R1.length) { if ((N.d = (N.d || 0) + 1) > 2) return rpNot(N); var a = [].find.call(document.querySelectorAll('a'), function (x) { return /^\s*dashboard\s*$/i.test(txt(x)); }); if (!a) { bar('Next: ' + N.app, 'Open the Dashboard of Revenue Plus. Daftr then opens the file.'); keepN(); return true; } keepN(); bar('Opening ' + N.app, 'Daftr is opening the Dashboard.'); a.click(); return true; }
+    if (!N.rs) { try { var q = await T.srv('find30', { app_no: N.app }); N.sv = q.svc; N.sn = q.name; N.rs = q.rs || 'P'; } catch (e) { return rpNot(N); } }
+    if (N.v) return rpNot(N); var wd = RPW[N.rs] || 'Disposed';
+    var rd = R1.find(function (x) { return String(x.value).toLowerCase() === wd.charAt(0).toLowerCase() || new RegExp(wd, 'i').test(lab(x) || ''); }); bar('Opening ' + N.app, wd + ' · ' + svcShort(N.sn || ''));
+    if (rd && !rd.checked && (N.r = (N.r || 0) + 1) < 3) { keepN(); rd.click(); await sleep(1200); }
+    var sl = [].find.call(document.querySelectorAll('select[name*="ddlServiceType"]'), vis), o = sl && ([].find.call(sl.options, function (x) { return String(x.value) === String(N.sv); }) || [].find.call(sl.options, function (x) { return N.sn && norm(txt(x)) === norm(N.sn); }));
+    if (sl && o && sl.value !== o.value && (N.s = (N.s || 0) + 1) < 3) { keepN(); setVal(sl, o.value); await sleep(1200); }
+    var vb = [].find.call(document.querySelectorAll('input[name*="btnResultType"],button[name*="btnResultType"]'), vis); if (!vb) return rpNot(N); N.v = 1; keepN(); vb.click();
+    for (var k = 0; k < 30; k++) { await sleep(500); if (take()) return true; } return rpNot(N); }   // the list can come without a new page
+  function rpNot(N) { SS.del('daftrNext'); var w = N.rs === 'X' ? 'It was no longer in your list at Daftr\'s last reading.' : 'Revenue Plus does not show it in ' + (RPW[N.rs] || 'the list') + ' now.'; bar('Not found here: ' + N.app, w);
+    sheet('<div class="sec"><div class="n a">' + esc(w) + ' It may have moved since Daftr last read the portal.</div><button class="s" id="ag">Look again</button>' + (T.open ? '<button id="od">Open in Daftr</button>' : '') + '<button id="hd">Hide</button></div>');
+    on('#ag', function () { SS.set('daftrNext', { app: N.app, t: Date.now() }); nextGo(); }); on('#od', function () { T.open('c25f', { app: N.app }); }); on('#hd', function () { tog(false); host && (host.style.display = 'none'); }); tog(true); return true; }
+  /** a file asked for in the moment this page was opening: never forgotten in silence */
+  function askNext() { var N = SS.get('daftrNext'); if (!N) return; if (Date.now() - N.t > 15000 || norm(N.app) === norm(APP)) { if (norm(N.app) === norm(APP)) SS.del('daftrNext'); return; } other30(N.app); }
+  /** the remark and the choice made in Daftr, on the form: only while the remark box is empty, once a page */
+  function want30(act) { var K = [/reject/i, /\bedit\b/i, /issue\s*certificate|\bpool\b/i, /patwari/i, /girdawar|kanungo/i, /naib/i, /dealing/i, /issuing|tehsildar/i], a = norm(act), L = options(), k = K.findIndex(function (x) { return x.test(act); });
+    return L.find(function (o) { return norm(o.label) === a || norm(lab(o.t || o.a)) === a; }) || L.find(function (o) { return k >= 0 && K.findIndex(function (x) { return x.test(o.label); }) === k; }) || null; }
+  async function ready30() { var Q = F && F.z30, P = SS.get('daftrPile30'); if (!Q && F && F.me.part === 'teh' && P && P.G.some(function (g) { return g.refs.indexOf(APP) >= 0; })) Q = { text: PILE30, act: 'Issue Certificate', at: 'pile' };   // one file of its service in the pile
+    if (!Q || !Q.text || LOCAL.z30 === Q.at + Q.text) return; var el = remarkBox(F.me.part), cur = el ? String(el.value || '').trim() : ''; if (cur && cur !== LOCAL.z30t) return; LOCAL.z30 = Q.at + Q.text; LOCAL.z30t = Q.text.trim();
+    var o = Q.act ? want30(Q.act) : null; if (o) { try { return await decide(o, Q.text); } catch (e) { note('a', e.message); } }
+    if (!el) return; putIn(el, Q.text); keepFill(null); boxCheck(el); tog(false); bar('Your remark from Daftr is filled', 'Yours to do: choose where it goes' + (Q.act ? ' (' + Q.act + ')' : '') + '. Check, then press Submit.', [chip('Not submitted yet', 'a')]); }
+  /* the certificates to issue together (part 4): service by service, only the files made ready in Daftr are ticked */
+  var PILE30 = 'Scrutinised. Reports on record seen and certificate details checked with each application. Approved for issuance.';
+  async function pileGo(skip) { var N = SS.get('daftrNext'), P = SS.get('daftrPile30');
+    if (N && N.app === 'PILE') { SS.del('daftrNext'); var q = await T.srv('pile30', {}); P = { t: Date.now(), G: q.groups || [], i: 0, ps: 0, seen: {}, on: 0, nw: 1 }; }
+    if (!P) return false; if (Date.now() - P.t > 3600000 || !P.G.length) { SS.del('daftrPile30'); return false; }
+    var save = function () { P.t = Date.now(); SS.set('daftrPile30', P); }, G = P.G[P.i], all = P.G.reduce(function (a, g) { return a + g.refs.length; }, 0);
+    if (P.nw) delete P.nw; else if (!skip) { var sl = svcSel(document), sv = sl ? String(sl.value || '').split('-')[0] : ''; if (!sl || !byIN(document, 'taskIdBox')) return false;   // signing and done pages: the pile waits
+      if (sv && String(sl.value) !== '-1' && G.svc && sv !== String(G.svc)) { SS.del('daftrPile30'); return false; }   // the official chose another service: Daftr stops driving
+      if ((!sv || String(sl.value) === '-1') && !P.g) { leave(); return true; }
+      P.g = 0;
+      dtAll(); await sleep(150); var L = lstRows(), W = L.filter(function (x) { return G.refs.indexOf(x.app) >= 0; });
+      if (W.length) { L.forEach(function (x) { var w = W.indexOf(x) >= 0; if (x.cb.checked !== w) x.cb.click(); if (x.cb.checked !== w) { x.cb.checked = w; x.cb.dispatchEvent(new Event('change', { bubbles: true })); } if (w) { mark(x.tr, GREEN); P.seen[x.app] = 1; } }); save();
+        var bt = document.getElementById('bulkDsc') || [].find.call(document.querySelectorAll('button,input[type=button]'), function (b) { return !(host && host.contains(b)) && /process|bulk|selected/i.test(b.textContent || b.value || ''); }); if (bt) { mark(bt, GREEN); try { bt.scrollIntoView({ block: 'center' }); } catch (e) {} }
+        bar('Ticked ' + W.length + ' of ' + G.refs.length + ': ' + svcShort(G.name), 'Press ' + ((bt && (txt(bt) || bt.value)) || 'Process') + ' on this page. Nothing else is ticked.', [chip(W.length + ' ticked', 'g')].concat(P.G.length > 1 ? [chip('Service ' + (P.i + 1) + ' of ' + P.G.length, 'b')] : []));
+        sheet('<div class="sec"><div class="n g">' + W.length + ' ticked: ' + esc(W.map(function (x) { return x.app.split('/').pop(); }).join(', ')) + '</div>' + (P.i + 1 < P.G.length ? '<button id="pn">Next service: ' + esc(svcShort(P.G[P.i + 1].name)) + '</button>' : '') + '<button id="ps">Stop</button></div>');
+        on('#pn', function () { P.i++; P.ps = 0; save(); leave(); }); on('#ps', function () { SS.del('daftrPile30'); tog(false); host && (host.style.display = 'none'); }); tog(false); return true; } }
+    if (P.on) { if (P.ps < 1) P.ps++; else { P.i++; P.ps = 0; } }
+    function leave() { var g = P.G[P.i]; P.on = 1; P.g = 0; save(); openInbox({ svc: g.svc, name: g.name, tname: g.task, pool: P.ps, pile: 1, wide: 2 }); }
+    if (P.i < P.G.length) { bar('Certificates to issue: ' + svcShort(P.G[P.i].name), 'Daftr is opening the list and will tick only yours.'); leave(); return true; }
+    SS.del('daftrPile30'); var no = []; P.G.forEach(function (g) { g.refs.forEach(function (x) { if (!P.seen[x]) no.push(x); }); });
+    bar(no.length === all ? 'None of the ' + all + ' is in your Inbox now' : 'No more of these certificates in your Inbox', no.length ? no.length + ' of ' + all + ' not seen here: ' + no.map(function (x) { return x.split('/').pop(); }).join(', ') : 'All ' + all + ' were ticked and gone through.', [chip(no.length ? 'Check' : 'Done', no.length ? 'a' : 'g')]); sheet('<div class="sec"><button id="hd">Hide</button></div>'); on('#hd', function () { tog(false); host && (host.style.display = 'none'); }); tog(false); return true; }
   /* logged out midway (board 16): after logging in again, Daftr offers the file the person was on */
   function relogin() { var L = LS.get('daftrLast'); if (!L || L.p !== PORTAL || Date.now() - L.t > 3 * 3600000 || !SS.get('daftrRelog')) return false; SS.del('daftrRelog');
     bar('You were on ' + L.app, 'Before the login ended. Tap to go back to it.'); sheet('<div class="sec"><div class="n b">Your ' + PNAME + ' login ended while you were on ' + esc(L.app) + '.</div><button class="s" id="bk">Back to ' + esc(L.app.split('/').pop()) + '</button><button id="hd">Not now</button></div>');
-    on('#bk', function () { SS.set('daftrNext', { app: L.app, t: Date.now() }); if (PORTAL === 'js') inbox(); else note('b', 'Open ' + L.app + ' from the list.'); }); on('#hd', function () { host.style.display = 'none'; }); tog(true); return true; }
+    on('#bk', function () { SS.set('daftrNext', { app: L.app, t: Date.now() }); if (PORTAL === 'js') inbox(); else if (PORTAL === 'rp') nextGo(); else note('b', 'Open ' + L.app + ' from the list.'); }); on('#hd', function () { host.style.display = 'none'; }); tog(true); return true; }
 
   /* ---------- the Tehsildar's Inbox list (his idea 3): every file checked, the ones with no flags ticked for one bulk action ----------
    * Daftr reads each listed file's stage remarks (as on the form), marks the rows, and ticks the clean ones on JanSugam's own
@@ -1347,7 +1774,9 @@ function daftrPanel(T) {
     bar(BAPPS.length + ' applications on one form', c ? (bad.length ? bad.length + ' not cleared in Daftr: take them off before you Submit' : 'All ' + BAPPS.length + ' cleared in Daftr') : mk ? 'New files to the Dealing Assistant: one remark for all of them' : 'One remark for all of them', c ? [chip(bad.length ? bad.length + ' not cleared' : 'All clear', bad.length ? '' : 'g')] : []);
     bad.forEach(function (x) { var el = findApp(x.app); if (el) mark(el, RED); });
     var H = [(c ? (bad.length ? '<div class="n r">' + bad.length + ' of ' + BAPPS.length + ' not cleared:</div><ul>' + bad.map(function (x) { return '<li><b>' + esc(x.app) + '</b>: ' + esc(x.why) + '</li>'; }).join('') + '</ul>' : '<div class="n g">All ' + BAPPS.length + ' are clean in Daftr: checked by the BCG or cleared by you.</div>') : ''), decPart(), drPart()];
-    sheet(H.join('')); wireDec(); wireDr(); tog(true); }
+    sheet(H.join('')); wireDec(); wireDr(); tog(true);
+    /* 30.0 the pile made ready in Daftr: the same remark on all, the choice ticked */
+    var P = SS.get('daftrPile30'), mine = {}; if (P && !bad.length && F.me.part === 'teh') { P.G.forEach(function (g) { g.refs.forEach(function (x) { mine[x] = 1; }); }); var el = remarkBox('teh'); if (BAPPS.every(function (x) { return mine[x]; }) && !(el && String(el.value || '').trim())) { var o = OPTS.find(function (x) { return x.kind === 'issue'; }); if (o) { try { await decide(o, PILE30); } catch (e) { note('a', e.message); } } } } }
   /* ---------- the bulk signing page (board 23): every application on it against the files he cleared ---------- */
   async function bulk() {
     var refs = (txt(document.body).match(REF) || []).filter(function (x, i, A) { return A.indexOf(x) === i; }); if (!refs.length) return;
@@ -1374,7 +1803,7 @@ function daftrPanel(T) {
     try { F = await T.srv('file', { portal: 'rp', app_no: APP, task: document.title, log: 1 }); } catch (e) { bar(APP, e.message); return; }
     drawBar(); var H = [];
     if (fard && typeof window.__daftrFillRP === 'function') H.push('<div class="sec"><h4>Numbers from the Fard</h4><div class="hi">Khewat, khata and khasra, copied from the application, never typed again. Fard ke number apne aap.</div><button class="s" id="fd">Copy the numbers</button></div>');
-    H.push(rpPbPart()); H.push(drPart()); H.push('<div class="sec"><button id="mf">My files</button><button id="hd">Hide</button></div>'); sheet(H.join('')); wireRp();
+    H.push(rpPbPart()); H.push(drPart()); H.push('<div class="sec"><button id="mf">My files</button>' + (T.open ? '<button id="od">Open in Daftr</button>' : '') + '<button id="hd">Hide</button></div>'); sheet(H.join('')); wireRp(); on('#od', function () { T.open('c25f', { app: APP }); });
     on('#fd', function () { if (typeof window.__daftrFillRP !== 'function') return note('a', 'Update the Daftr app.'); var r = window.__daftrFillRP(); note(r.ok ? 'g' : 'a', r.ok ? r.did.join('. ') + '.' + (r.you.length ? ' Yours to choose: ' + r.you.join(', ') + '.' : '') : r.why); });
     on('#mf', function () { T.open && T.open('pnl27', { tab: 'mine' }); }); on('#hd', function () { tog(false); }); wireDr();
   }
@@ -1396,18 +1825,83 @@ function daftrPanel(T) {
     while ((n = w.nextNode())) { if (!/Appeal\s*Ref\.?\s*Id/i.test(n.nodeValue)) continue;
       for (var el = n.parentNode, i = 0; el && el !== document.body && i < 6; el = el.parentNode, i++) { var m = txt(el).match(/Appeal\s*Ref\.?\s*Id\s*:?\s*(AAS\d*\s*\/\s*\d{3,})/i); if (m) return m[1].replace(/\s+/g, '').toUpperCase(); } }
     return ''; }
-  var AASW = { sig: '', mo: null, t: 0 };
+  var AASW = { sig: '', mo: null, t: 0, look: null };
+  /* 29.12.0 Auto Appeals to and fro (his FREEZE 22 Dec 2026, 12:28 PM: "a to and from button that will paste the reply in the
+   * concerned section on auto appeal and BCG or me just has to press the submit button"). "Open this appeal on AAS" in Daftr:
+   * after the login Daftr goes to the Designated Officer's page, opens that appeal and fills its reply rows; you press Submit.
+   * Then Daftr reads that appeal's own Action History on AAS and marks the reply sent in Daftr at once. Back to Daftr returns. */
+  var AGO = { no: '', role: 'DO', busy: 0, auto: '', filled: '', text: '', key: '', sent: '', chk: 0, again: 0, warned: '', tm: 0 };
+  var aasN = function (s) { return String(s || '').toUpperCase().replace(/\s+/g, ''); };
+  async function aasWant() {
+    var N = SS.get('daftrNext'); if (N && /^AAS/i.test(String(N.app || '')) && Date.now() - N.t < 1800000) return { no: aasN(N.app), key: N.key || '', role: N.role === 'FGRA' ? 'FGRA' : 'DO' };
+    var r; try { r = await T.srv('aasgo', { app: T.app ? 1 : 0 }); } catch (e) { return null; } if (!r || !r.no) return null;
+    SS.set('daftrNext', { app: r.no, key: r.key || '', role: r.role || 'DO', t: Date.now() }); return { no: aasN(r.no), key: r.key || '', role: r.role === 'FGRA' ? 'FGRA' : 'DO' }; }
+  function aasTook(no) { SS.del('daftrNext'); T.srv('aasgo', { took: no }).catch(function () {}); }
+  function aasBack() { if (T.open) T.open(AGO.key ? 'd3-aasv' : 'd3-aas', AGO.key ? { key: AGO.key } : {}); }
+  async function aasGo() { if (AGO.busy || PORTAL !== 'aas' || KIND === 'login') return; AGO.busy = 1;
+    try { var W = await aasWant(); if (!W) return; AGO.no = W.no; AGO.role = W.role; if (W.key) AGO.key = W.key;
+      if (aasOpenNo() === W.no) { AGO.auto = W.no; AASW.sig = ''; aasTook(W.no); if (AASW.look) await AASW.look(); return; }
+      /* the page "Click to Proceed As": the role the appeal is under */
+      var roles = [].slice.call(document.querySelectorAll('li[onclick*="SetSession"] a[href*="/Home"]'));
+      if (roles.length) { var R2 = W.role === 'FGRA' ? 'First Grievance' : 'Designated Officer', want = roles.filter(function (a) { return /Home_DO/i.test(a.getAttribute('href') || '') === (W.role !== 'FGRA'); });
+        want.forEach(function (a) { mark(a, SAFF); });
+        if (want.length === 1) { var a0 = want[0]; bar('Opening Appeal ' + W.no, 'Daftr goes to the ' + R2 + ' page, then opens the appeal.', [chip('From Daftr', 'b')]); setTimeout(function () { a0.click(); }, 500); return; }
+        bar('Appeal ' + W.no, 'Tap the ' + R2 + ' role. Daftr then opens the appeal and fills its reply.', [chip('From Daftr', 'b')]); return; }
+      if (document.getElementById('tblappealslist') || /\/Home(_DO)?\.aspx$/i.test(location.pathname)) await aasPick(W);
+    } finally { AGO.busy = 0; } }
+  /* the appeals list on the Designated Officer's page: that appeal's row, as a person taps it (AAS opens it in the page) */
+  async function aasPick(W) {
+    var find = function () { return [].find.call(document.querySelectorAll('#tblappealslist tr[appealnumber]'), function (tr) { return aasN(tr.getAttribute('appealnumber')) === W.no; }); }, tr = null, searched = 0;
+    bar('Opening Appeal ' + W.no, 'Daftr is finding it in the list.', [chip('From Daftr', 'b')]);
+    for (var i = 0; i < 40 && !(tr = find()); i++) {
+      if (i >= 6 && !searched) { var s = document.querySelector('#tblappealslist_filter input, .dataTables_filter input'); if (s) { searched = 1; setVal(s, W.no); } }
+      await sleep(500); if (aasOpenNo() === W.no) { AGO.auto = W.no; aasTook(W.no); return; } }
+    if (!tr) { AGO.auto = W.no; bar('Appeal ' + W.no + ' is not in this list', 'On AAS choose All in the appeal filter, or open the appeal yourself: Daftr fills it once it opens.', [chip('Not found', 'a')]); return; }
+    mark(tr, SAFF); try { tr.scrollIntoView({ block: 'center' }); } catch (e) {}
+    AGO.auto = W.no; aasTook(W.no); tr.click();
+    bar('Opening Appeal ' + W.no, 'Daftr fills its reply as soon as it opens.', [chip('From Daftr', 'b')]); }
+  /* after Submit: AAS's own record of this appeal (its Action History and replies), read as the reading reads it */
+  var aasDate = function (s) { var t = String(s || ''), m = t.match(/(\d{4})-(\d{1,2})-(\d{1,2})/), M = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+    if (m) return [+m[1], +m[2], +m[3]]; m = t.match(/(\d{1,2})[\/\-. ]([A-Za-z]{3}|\d{1,2})[A-Za-z]*[\/\-. ](\d{4})/); if (!m) return null; var mo = /\d/.test(m[2]) ? +m[2] : M[m[2].toLowerCase()]; return mo ? [+m[3], mo, +m[1]] : null; };
+  var aasToday = function (s) { var d = aasDate(s), n = new Date(); return !!d && d[0] === n.getFullYear() && d[1] === n.getMonth() + 1 && d[2] === n.getDate(); };
+  var aasSame = function (a, b) { var f = function (s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]/g, ''); }, x = f(a), y = f(b); return !!x && !!y && (x === y || x.indexOf(y.slice(0, 60)) === 0 || y.indexOf(x.slice(0, 60)) === 0); };
+  async function aasOwn(no) {
+    var j = async function (u) { var r = await fetch(u, { credentials: 'include', headers: { Accept: 'application/json' } }); if (!r.ok) throw new Error('AAS answered ' + r.status); var o; try { o = JSON.parse(await r.text()); } catch (e) { throw new Error('AAS did not send data'); } return Array.isArray(o) ? o : o && Array.isArray(o.Data) ? o.Data : []; };
+    var fk = function (o, re, nre) { var ks = Object.keys(o || {}); for (var i = 0; i < ks.length; i++) if (re.test(ks[i]) && !(nre && nre.test(ks[i]))) return o[ks[i]] == null ? '' : String(o[ks[i]]); return ''; };
+    var AR = [], RP = []; try { AR = await j(location.origin + '/api/v1/Appeal/GetAppeal_Action_Report?AppealNo=' + encodeURIComponent(no)); } catch (e) {}
+    try { RP = await j(location.origin + '/api/v1/Appeal/GetRespondentReplyDetails?AppealRefID=' + encodeURIComponent(no)); } catch (e) {}
+    return { acts: AR.map(function (y) { return { d: fk(y, /action_?date/i), a: fk(y, /^action$/i), by: fk(y, /action_?by/i), s: fk(y, /status|hearing/i), o: fk(y, /order|remarks/i) }; }),
+      reps: RP.map(function (y) { return { order: fk(y, /order|direction/i, /date|id$/i), od: fk(y, /order.*date|orderdt|createdate/i), due: fk(y, /due/i), reply: fk(y, /^reply$|replyremark|replytext|reply_?details|^remarks$/i, /date|due|id$/i), rd: fk(y, /reply.*date|replydt/i, /due/i), by: fk(y, /designation|name|^authority$/i) }; }) }; }
+  var aasAlert = function () { var A = [].filter.call(document.querySelectorAll('.sweet-alert,.swal2-popup,.swal-modal'), function (el) { var r = el.getClientRects(); return r.length && getComputedStyle(el).display !== 'none' && getComputedStyle(el).visibility !== 'hidden'; }); return A.length ? txt(A[A.length - 1]) : ''; };
+  async function aasSentCheck() { var no = AGO.filled; if (!no || AGO.sent === no) return; AGO.chk = Date.now();
+    var al = aasAlert(); if (/something went wrong|try again later/i.test(al) && AGO.warned !== no) { AGO.warned = no; note('a', 'AAS answered: Something went wrong. Daftr\'s reply has no quotes and is ' + AGO.text.length + ' characters. Press Submit once more; if AAS refuses again, tell Daftr.');
+      T.srv('pv', { why: 'AAS refused a reply filled by Daftr: ' + AGO.text.length + ' characters, ' + aasRows().length + ' rows' }).catch(function () {}); tog(true); }
+    var D; try { D = await aasOwn(no); } catch (e) { return; }
+    var hit = D.acts.some(function (a) { return /reply\s*submitted|replied/i.test(a.a) && (aasSame(a.o, AGO.text) || aasToday(a.d)); }) || D.reps.some(function (y) { return y.reply && aasSame(y.reply, AGO.text); });
+    if (!hit) { if (AGO.again++ < 4) setTimeout(function () { aasSentCheck().catch(function () {}); }, 2500); return; }
+    var r; try { r = await T.srv('aassent', { no: no, actions: D.acts, replies: D.reps }); } catch (e) { note('a', 'AAS shows the reply, but Daftr could not note it: ' + e.message + ' The next reading notes it.'); return; }
+    if (!r.replied) { if (AGO.again++ < 4) setTimeout(function () { aasSentCheck().catch(function () {}); }, 2500); return; }
+    AGO.sent = no; AGO.filled = ''; if (r.key) AGO.key = r.key;
+    bar('Sent on AAS: Appeal No. ' + no, 'AAS shows the reply. Daftr has marked it sent.', [chip('Sent', 'g')]);
+    sheet('<div class="sec"><div class="n g">Appeal ' + esc(no) + ': AAS shows the reply' + (r.date ? ' of ' + esc(r.date) : '') + '. Daftr has marked it sent.</div>' +
+      (r.next ? '<button class="s" id="nx">Next appeal to reply: ' + esc(r.next.no) + '</button>' : '') + '<button' + (r.next ? '' : ' class="s"') + ' id="bd">Back to Daftr</button><button id="hd">Hide</button></div>');
+    on('#nx', function () { SS.set('daftrNext', { app: r.next.no, key: r.next.key, t: Date.now() }); AGO.key = r.next.key; aasGo().catch(function () {}); }); on('#bd', aasBack); on('#hd', function () { tog(false); }); tog(true); }
   async function aasPage() {
-    var look = async function () { var no = aasOpenNo(), rows = aasRows(), sig = no + '|' + rows.length + '|' + rows.filter(function (x) { return !String(x.t.value || '').trim(); }).length; if (sig === AASW.sig) return; AASW.sig = sig;
+    var look = async function () { var no = aasOpenNo(), rows = aasRows(), sig = no + '|' + rows.length + '|' + rows.filter(function (x) { return !String(x.t.value || '').trim(); }).length;
+      if (AGO.filled && AGO.sent !== AGO.filled) { clearTimeout(AGO.tm); AGO.tm = setTimeout(function () { AGO.again = 0; aasSentCheck().catch(function () {}); }, 1000); }   // the page changed after Daftr filled: Submitted?
+      if (sig === AASW.sig) return; AASW.sig = sig;
       if (!no) return;   // no appeal open yet
       var r; try { r = await T.srv('aas', { nos: [no] }); } catch (e) { return; } if (aasOpenNo() !== no) return;
-      var x = (r.replies || []).find(function (y) { return norm(y.appeal) === norm(no); });
-      if (!rows.length) { bar('Appeal ' + no, 'No reply box open on this appeal: replied, or no direction yet.', x ? [chip(x.ok ? 'Approved in Daftr' : 'Draft in Daftr', x.ok ? 'g' : 'a')] : []); return; }
+      var x = (r.replies || []).find(function (y) { return norm(y.appeal) === norm(no); }); if (x && x.key) AGO.key = x.key;
+      if (!rows.length) { if (AGO.sent === no) return; bar('Appeal ' + no, x && x.replied ? 'AAS shows the reply' + (x.rdate ? ' of ' + x.rdate : '') + '. No reply box is open.' : 'No reply box open on this appeal: replied, or no direction yet.', x ? [chip(x.replied ? 'Replied' : x.ok ? 'Approved in Daftr' : 'Draft in Daftr', x.replied || x.ok ? 'g' : 'a')] : []); return; }
       if (!x) { bar('Appeal ' + no, 'No reply for this appeal in Daftr yet', [chip('No reply', 'a')]); sheet('<div class="sec"><div class="n a">Daftr has no reply for this appeal yet. The BCG drafts it in Daftr (Auto Appeals) and the Tehsildar approves it.</div><button id="hd">Hide</button></div>'); on('#hd', function () { tog(false); }); return; }
-      aasOne(x, null, rows); };
+      var auto = !!AGO.auto && aasN(AGO.auto) === aasN(no); if (auto) AGO.auto = '';
+      aasOne(x, null, rows, auto); };
+    AASW.look = look;
     await look();
     if (!AASW.mo && window.MutationObserver) { AASW.mo = new MutationObserver(function (L) { if (host && L.every(function (m) { return host.contains(m.target); })) return; clearTimeout(AASW.t); AASW.t = setTimeout(function () { look().catch(function () {}); }, 700); });
       AASW.mo.observe(document.body, { childList: true, subtree: true }); }
+    aasGo().catch(function () {});
   }
   async function aasForm() {
     fmap(); if (document.getElementById('tblReplyDetails') || /\/Home_DO\.aspx$/i.test(location.pathname)) return aasPage();
@@ -1429,20 +1923,23 @@ function daftrPanel(T) {
       L.map(function (y, i) { return '<button data-ap="' + i + '">' + esc(y.appeal + (y.ref ? ' · ' + y.ref : '')) + '</button>'; }).join('') + '<button id="hd">Hide</button></div>');
     on('[data-ap]', function (b) { aasOne(L[Number(b.getAttribute('data-ap'))], box); }); on('#hd', function () { tog(false); });
   }
-  function aasOne(x, box, rows) {
-    var bad = x.bad || [], ok = x.ok && !bad.length, text = aasSafe(x.text), mx = Number(x.max) || 900;
+  function aasOne(x, box, rows, auto) {
+    var bad = x.bad || [], ok = x.ok && !bad.length, text = aasSafe(x.text), mx = Number(x.max) || 900; if (x.key) AGO.key = x.key;
     bar('Reply to appeal ' + x.appeal, ok ? 'Drafted by ' + (x.by || 'the BCG') + ', approved by the Tehsildar' : bad.length ? 'This reply has a fault: not filled' : 'Draft not approved yet', [chip(ok ? 'Approved' : bad.length ? 'Fault' : 'Not approved', ok ? 'g' : 'a')]);
     sheet('<div class="sec"><h4>Reply for Appeal No. ' + esc(x.appeal) + '</h4><div class="hi">Application ' + esc(x.ref || '') + '. Check the form shows the same appeal no.</div><div class="dr on"><div>' + esc(text) + '</div></div>' +
       (text.length > mx ? '<div class="n a">' + text.length + ' characters: longer than ' + mx + '. AAS may refuse it: shorten it in Daftr (Auto Appeals) first.</div>' : '<div class="hi">' + text.length + ' characters.' + (rows && rows.length > 1 ? ' Goes into all ' + rows.length + ' reply rows of this appeal, with today\'s date.' : '') + '</div>') +
       (bad.length ? '<div class="n r">' + esc(bad.join(' ')) + ' Correct it in Daftr (Auto Appeals) and approve it again.</div>' : ok ? '<button class="s" id="fr">Fill from Daftr</button>' : '<div class="n a">The Tehsildar approves the reply in Daftr first: Auto Appeals.</div>') +
-      '<button id="hd">Hide</button><div class="hi">Daftr types it into the reply box. You press Submit.</div></div>');
-    on('#fr', function () {
+      (x.key ? '<button id="bd">Back to Daftr</button>' : '') + '<button id="hd">Hide</button><div class="hi">Daftr types it into the reply box. You press Submit. Daftr then marks it sent.</div></div>');
+    var fill = function () {
       if (rows && rows.length) { var L = aasRows(); if (!L.length) L = rows; var had = 0, dt = 0;
         L.forEach(function (r) { var v = String(r.t.value || '').trim(); if (v && v !== text) had++; setVal(r.t, text); mark(r.t, text.length > mx ? AMBER : GREEN); if (r.d && !r.d.value) { setVal(r.d, today()); mark(r.d, GREEN); dt++; } });
         try { L[0].t.scrollIntoView({ block: 'center' }); } catch (e) {}
+        AGO.filled = aasN(x.appeal); AGO.text = text; AGO.sent = ''; AGO.again = 0; AGO.chk = Date.now();
         bar('Filled: Appeal No. ' + x.appeal, (L.length > 1 ? 'All ' + L.length + ' reply rows' : 'The reply row') + (dt ? ', with today\'s date' : '') + '. Check, then press Submit.', [chip('Filled', 'g')]);
         if (had) note('b', 'What was typed in ' + (had > 1 ? had + ' rows' : 'a row') + ' before was replaced.'); else tog(false); return; }
-      var el = box || remarkBox(''); if (!putIn(el, text)) note('a', 'No reply box found on this page.'); else { bar('Filled: Appeal No. ' + x.appeal, 'Check the appeal no. on the form, then press Submit.', [chip('Filled', 'g')]); tog(false); } }); on('#hd', function () { tog(false); });
+      var el = box || remarkBox(''); if (!putIn(el, text)) note('a', 'No reply box found on this page.'); else { AGO.filled = aasN(x.appeal); AGO.text = text; AGO.sent = ''; AGO.again = 0; AGO.chk = Date.now(); bar('Filled: Appeal No. ' + x.appeal, 'Check the appeal no. on the form, then press Submit.', [chip('Filled', 'g')]); tog(false); } };
+    on('#fr', fill); on('#bd', aasBack); on('#hd', function () { tog(false); });
+    if (auto && ok && rows && rows.length) fill(); else if (auto) tog(true);
   }
   async function rcForm() {
     fmap(); var nos = (txt(document.body).match(/\b(?:[A-Z]{2,5}\/\d{1,6}\/\d{4}|RD\d{8,})\b/g) || []).filter(function (x, i, A) { return A.indexOf(x) === i; }).slice(0, 30); if (!nos.length) return;
@@ -1580,18 +2077,26 @@ function daftrPanel(T) {
   async function boot() {
     KIND = kind();
     if (KIND === 'login') { SS.set('daftrRelog', 1); return; }
-    if (PORTAL === 'js') { if (await afterSubmit()) return; if (afterSign()) return; if (KIND === 'form') return jsForm(); if (KIND === 'bform') return bulkForm(); if (KIND === 'bulk') return bulk(); if (await inboxPick()) return; if (markNext()) return; if (relogin()) return;
+    if (PORTAL === 'js') { if (await afterSubmit()) return; if (afterSign()) return; if (KIND === 'form') { await jsForm(); return askNext(); } if (KIND === 'bform') { await bulkForm(); return askNext(); } if (KIND === 'bulk') { await bulk(); return askNext(); } if (await sentPick()) return; if (await inboxPick()) return; if (await nextGo()) return; if (await pileGo()) return; if (relogin()) return;
       if (KIND === 'ilist' && await listPage()) return;
-      if (KIND === 'view') { APP = appOnPage(); if (!APP) return; try { F = await T.srv('file', { portal: 'js', app_no: APP }); drawBar(); sheet('<div class="sec"><button id="hd">Hide</button></div>'); on('#hd', function () { tog(false); }); } catch (e) {} } return; }
+      if (KIND === 'view') { APP = appOnPage(); if (!APP) return; try { F = await T.srv('file', { portal: 'js', app_no: APP }); drawBar(); sheet('<div class="sec">' + (T.open ? '<button class="s" id="od">Open in Daftr</button>' : '') + '<button id="hd">Hide</button></div>'); on('#od', function () { T.open('c25f', { app: APP }); }); on('#hd', function () { tog(false); }); } catch (e) {} } return; }
+    if (PORTAL === 'rp') { var N1 = SS.get('daftrNext'); if (N1 && KIND !== 'fard' && KIND !== 'form') { if (await nextGo()) return; } else if (N1 && norm(appOnPage()) === norm(N1.app)) SS.del('daftrNext'); }
     if (relogin()) return;
-    if (PORTAL === 'rp' && (KIND === 'fard' || KIND === 'form' || appOnPage())) return rpForm(KIND === 'fard');
-    if (PORTAL === 'aas' && KIND === 'form') return aasForm();
+    if (PORTAL === 'rp' && (KIND === 'fard' || KIND === 'form' || appOnPage())) { await rpForm(KIND === 'fard'); if (KIND !== 'other') askNext(); return; }
+    if (PORTAL === 'aas') { if (KIND === 'form') return aasForm(); return aasGo(); }   // 29.12.0 any AAS page: the appeal Daftr asked to open
     if (PORTAL === 'rc') return rcBoot();
   }
   var go = function () { setTimeout(function () { boot().catch(function (e) { try { console.warn('Daftr panel: ' + (e && e.message)); } catch (x) {} }); }, 400); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
   window.__daftrPanelToggle = function () { box(); if (host) host.style.display = ''; tog(); };
-  window.__daftrPanelNext = function (app) { if (app) SS.set('daftrNext', { app: String(app), t: Date.now() }); return ['form', 'bform', 'bulk', 'login', 'fard'].indexOf(KIND) < 0 ? markNext() : false; };   // My files opened this portal for one file
+  window.__daftrPanelNext = function (app) { if (PORTAL === 'aas') { if (app) SS.set('daftrNext', { app: String(app), t: Date.now() }); aasGo().catch(function () {}); return true; }   // 29.12.0 the appeal opened from Daftr
+    if (app) SS.set('daftrNext', { app: String(app), t: Date.now() }); if (PORTAL === 'js' && KIND === 'form' && app && app !== APP && APP) { other30(String(app)); return true; }
+    if (PORTAL === 'js' && KIND === 'form' && app && app === APP && F) { SS.del('daftrNext'); T.srv('file', { portal: 'js', app_no: APP }).then(function (q) { if (q && q.z30) { F.z30 = q.z30; return ready30(); } }).catch(function () {}); return true; }   // the remark was changed in Daftr
+    if (app && KIND === 'login') { bar('Log in first', app === 'PILE' ? 'Then Daftr opens the certificates to issue.' : 'Then Daftr opens ' + app + '.'); return true; }   // 30.1 never silent
+    if (PORTAL === 'rp') { if (app && (KIND === 'form' || KIND === 'fard') && norm(APP) === norm(app)) { SS.del('daftrNext'); return true; } if (app && APP && (KIND === 'form' || KIND === 'fard')) { other30(String(app)); return true; } if (KIND) nextGo().catch(function () {}); return true; }
+    if (app && (KIND === 'bform' || KIND === 'bulk')) { other30(String(app)); return true; }
+    if (['form', 'bform', 'bulk', 'login', 'fard'].indexOf(KIND) >= 0) return false; if (PORTAL !== 'js') return markNext(); if (KIND) nextGo().catch(function () {}); return true; };   // My files opened this portal for one file
+  window.__daftrPanelWake = function () { if (PORTAL === 'aas') aasGo().catch(function () {}); };   // 29.12.0 the app's portal shown again: another appeal asked from Daftr
   window.__daftrPanelState = function () { return { portal: PORTAL, kind: KIND, app: APP, file: F, local: LOCAL, open: open }; };
 }
 
