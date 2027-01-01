@@ -1,15 +1,15 @@
 {
  "staff": {
-  "code": 134,
-  "ver": "1.4.1",
-  "file": "daftr-1.4.1.apk",
-  "sha256": "0ebf0d06ccd704bcb8a0c2faa108998079d40bf148ab036c249c9178142cbeea",
-  "size": 3754544,
-  "what": "The screen stays on while Daftr reads a portal."
+  "code": 135,
+  "ver": "1.4.2",
+  "file": "daftr-1.4.2.apk",
+  "sha256": "75e6a797deadb405e98601eea895c9951959f553e209b917bd331d486c3dcd7c",
+  "size": 3763580,
+  "what": "Morning round: one tap, and you only log in. Go on buttons after every reading that stops. New readers reach the Tehsildar first."
  },
  "officer": {
-  "code": 134,
-  "ver": "1.4.1",
-  "what": "The screen stays on while Daftr reads a portal."
+  "code": 135,
+  "ver": "1.4.2",
+  "what": "Morning round: one tap, and you only log in. Go on buttons after every reading that stops. New readers reach the Tehsildar first."
  }
 }
