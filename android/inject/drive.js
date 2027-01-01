@@ -24,7 +24,7 @@
   var go = function (url, L) { var f = document.createElement('form'); f.method = 'POST'; f.action = url; L.forEach(function (p) { var i = document.createElement('input'); i.type = 'hidden'; i.name = p[0]; i.value = p[1]; f.appendChild(i); }); document.body.appendChild(f); HTMLFormElement.prototype.submit.call(f); };
   var all = function (P) { return P.groups.reduce(function (a, g) { return a + g.rows.length; }, 0); };
   var okN = function (P) { return P.log.filter(function (x) { return x.ok; }).length; };
-  async function logNow(items) { if (!items.length) return; await call({ action: 'rd25KFwd', portal: 'JanSugam', list: items.map(function (x) { return { ref: x.ref, to: 'Dealing Assistant', ok: x.ok, note: x.note || '' }; }) }); }
+  async function logNow(items) { if (!items.length) return; await call({ action: 'rd25KFwd', portal: 'JanSugam', list: items.map(function (x) { return { ref: x.ref, to: 'Dealing Assistant', ok: x.ok, note: x.note || (x.ok && x.w) || '' }; }) }); }
   async function skip(P, note) { var g = P.groups[P.i], L = (g.now || g.rows).map(function (x) { return { ref: x.ref, ok: 0, note: note }; }); L.forEach(function (x) { P.log.push(x); }); await logNow(L); return next(P); }
   async function next(P) { P.i++; P.step = 'open'; put(P); if (P.i < P.groups.length) return openGroup(P); return end(P); }
   async function end(P) { var ok = okN(P), no = P.log.length - ok;
@@ -48,15 +48,15 @@
     var other = [].filter.call(f.querySelectorAll('[required]'), function (x) { if (x === rm || x.getAttribute('data-type') === 'action' || x.type === 'hidden' || x.disabled) return false; if (x.offsetParent === null) return false; if (x.type === 'radio' || x.type === 'checkbox') return !f.querySelector('input[name="' + x.name + '"]:checked'); return !String(x.value || '').trim(); });
     if (other.length) return skip(P, 'The form asks for more than the remark: left for the BCG');
     say('Forwarding: service ' + (P.i + 1) + ' of ' + P.groups.length, ids.length + ' to the Dealing Assistant. Pressing Submit.');
-    radio.click(); radio.checked = true; rm.value = P.remark; ['input', 'change', 'keyup'].forEach(function (ev) { rm.dispatchEvent(new Event(ev, { bubbles: true })); radio.dispatchEvent(new Event(ev, { bubbles: true })); });
+    radio.click(); radio.checked = true; rm.value = g.remark || P.remark; ['input', 'change', 'keyup'].forEach(function (ev) { rm.dispatchEvent(new Event(ev, { bubbles: true })); radio.dispatchEvent(new Event(ev, { bubbles: true })); });
     window.confirm = function () { return true; };   // only on this form, only for this Submit
     P.step = 'sent'; P.at = Date.now(); put(P); setTimeout(function () { sb.click(); }, 400);
     setTimeout(function () { var Q = get(); if (Q && Q.step === 'sent' && Q.i === P.i && document.forms.OfficialForm) { Q.step = 'open'; put(Q); skip(Q, 'JanSugam did not accept the form'); } }, 30000); }
-  async function onSent(P) { var g = P.groups[P.i], ok = /Successfully Submitted/i.test(txt(document.body)), L = (g.now || g.rows).map(function (x) { return { ref: x.ref, ok: ok ? 1 : 0, note: ok ? '' : 'JanSugam did not say "Successfully Submitted"' }; });
+  async function onSent(P) { var g = P.groups[P.i], ok = /Successfully Submitted/i.test(txt(document.body)), L = (g.now || g.rows).map(function (x) { return { ref: x.ref, ok: ok ? 1 : 0, w: g.w || '', note: ok ? '' : 'JanSugam did not say "Successfully Submitted"' }; });
     L.forEach(function (x) { P.log.push(x); }); await logNow(L); return next(P); }
   /* 25.3.3 after a Sent Applications read the extension opens the Inbox: here it asks the extension to read on (inbox only) */
   var chainGo = function () { try { var C = JSON.parse(sessionStorage.getItem('daftrChain') || 'null'); if (C && Date.now() - C.t < 15 * 60000 && /approval(Service|Application)List/i.test(location.pathname) && !C.asked) { C.asked = 1; sessionStorage.setItem('daftrChain', JSON.stringify(C)); window.postMessage({ t: 'daftr-run' }, location.origin); } } catch (e) {} };
-  async function run() { var P = get(); if (!P) return chainGo();
+  async function run() { var P = get(); if (!P) { try { var O = JSON.parse(sessionStorage.getItem('daftrOld') || 'null'); if (O && /wfpapprovedServiceList/i.test(location.pathname)) { sessionStorage.removeItem('daftrOld'); if (Date.now() - O.t < 5 * 60000) return window.postMessage({ t: 'daftr-run', kind: 'old' }, location.origin); } } catch (e) {} return chainGo(); }   // 30.0 reading older applications goes on after the page was opened again
     if (Date.now() - (P.t || 0) > 30 * 60000) { sessionStorage.removeItem(K); return; }
     var login = !tok() && /log ?in|sign in|captcha/i.test(txt(document.body).slice(0, 800));
     if (login) { sessionStorage.removeItem(K); await call({ action: 'rd25KDone', portal: 'JanSugam', kind: 'forward', result: 'STOPPED', n: okN(P), why: 'JanSugam login ended while forwarding', ver: P.ver }); return say('Stopped halfway', 'Your JanSugam login ended after ' + okN(P) + ' forwarded. Log in, open Sent Applications and click the Daftr reader button again: the rest are forwarded then.', 'warn'); }

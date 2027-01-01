@@ -19,7 +19,7 @@
 <link rel="apple-touch-icon" href="img/daftr-180.png">
 <link rel="icon" href="img/daftr.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="os/z.css?v=29.14.1">
+<link rel="stylesheet" href="os/z.css?v=30.0.0">
 </head>
 <body>
 <div id="pr" class="bar1" hidden><span>Practice. Nothing reaches the office.</span><button data-act="prstop">Stop</button></div>
@@ -30,9 +30,9 @@
 (function () { var on = 0, show = function () { if (on || !document.getElementById('sp') || /^#(map|i)=/.test(location.hash)) return; on = 1; var d = document.createElement('div'); d.id = 'nogo';
   d.style.cssText = 'position:fixed;left:16px;right:16px;bottom:24px;z-index:99;padding:20px;border-radius:20px;background:#fff;color:#06262b;font:400 16px/1.4 system-ui,sans-serif;box-shadow:0 8px 28px #0008';
   d.innerHTML = '<b style="display:block;font-size:19px;margin-bottom:4px">The new Daftr is not opening</b>Your work is safe. The present Daftr works as before.<button type="button" style="display:block;width:100%;min-height:52px;margin-top:14px;border:0;border-radius:16px;background:#02414a;color:#fff;font:600 17px system-ui,sans-serif">Open the present Daftr</button>';
-  d.querySelector('button').onclick = function () { try { localStorage.removeItem('z1'); localStorage.setItem('z1no', '1'); sessionStorage.setItem('z30old', '1'); } catch (e) {} location.href = 'app.html'; }; document.body.appendChild(d);
+  d.querySelector('button').onclick = function () { try { localStorage.removeItem('z1'); localStorage.setItem('z1no', '1'); sessionStorage.setItem('z30old', '1'); sessionStorage.setItem('z30bad', '1'); } catch (e) {} location.href = 'app.html'; }; document.body.appendChild(d);
   var t = setInterval(function () { if (!document.getElementById('sp')) { clearInterval(t); d.remove(); on = 0; } }, 500); };
   window.__nogo = show; setTimeout(show, 15000); })();</script>
-<script type="module" src="os/z.js?v=29.14.1" onerror="window.__nogo&&__nogo()"></script>
+<script type="module" src="os/z.js?v=30.0.0" onerror="window.__nogo&&__nogo()"></script>
 </body>
 </html>

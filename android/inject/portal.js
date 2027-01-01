@@ -152,7 +152,7 @@
   /* ---------- 1. the reader's bridge ---------- */
   window.addEventListener('message', function (e) {
     if (e.source !== window || !e.data) return; var d = e.data;
-    if (d.t === 'daftr-run' && TOP) { call('run'); return; }
+    if (d.t === 'daftr-run' && TOP) { call('run', { kind: d.kind === 'old' ? 'old' : 'daily' }); return; }
     if (d.t !== 'pend20x') return;
     call('send', { body: d.body }).then(function (r) { window.postMessage(Object.assign({ t: 'pend20x-r', id: d.id }, r && (r.r || r.err) ? r : { err: 'The Daftr app did not answer.' }), location.origin); });
   });
@@ -259,12 +259,20 @@
     if (h === 'jansugam.jk.gov.in' && document.querySelector('[name=applRefNo]') && (document.getElementById('OfficialForm') || document.querySelector('textarea[data-type=remarks]'))) { k = 'js-form'; app = (document.querySelector('[name=applRefNo]') || {}).value || ''; }
     else if (h === 'revenue.jk.gov.in' && document.getElementById('ContentPlaceHolder1_txtKhewatNoPt')) { k = 'rp-fard'; app = (document.getElementById('ContentPlaceHolder1_txtApplicationNo') || {}).value || ''; }
     else if (pw.length) k = 'login';
-    return { kind: k, app: String(app).trim() };
+    /* 30.0.0 what the app's one Daftr button and its DSC line need: a page that asks for the signature; may this person map, is it on */
+    var mq = null; try { mq = JSON.parse(localStorage.getItem('daftrMapQ') || 'null'); } catch (e) {}
+    var ms = typeof window.__daftrMapState === 'function' ? window.__daftrMapState() : null;
+    return { kind: k, app: String(app).trim(), sg: k !== 'login' && signPage(h), mp: !!(mq && mq.mgr), mo: !!(ms && ms.on) };
+  }
+  function signPage(h) {
+    if (h !== 'jansugam.jk.gov.in') return false; if (/dsclist|esign|signdoc|digitalsign/i.test(location.pathname)) return true;
+    if (document.querySelector('[name=clientrequestURL],form[name=signDocFormId],form#signDocFormId,form[name=certificateForm],form#certificateForm,[onclick*="signer" i],[onclick*="eSign"],[onclick*="dsc" i]')) return true;
+    return [].some.call(document.querySelectorAll('h1,h2,h3,h4,.shaded_div,legend'), function (e) { return vis(e) && /document generation|digital(ly)? sign|sign with dsc|bulk sign/i.test(txt(e)); });
   }
   var lastPage = '', lastProg = '', progAt = 0;
   function scan() {
     if (!document.body) return;
-    if (TOP) { var p = pageInfo(), key = p.kind + '|' + p.app; if (key !== lastPage) { lastPage = key; call('page', p); } if (p.kind === 'login') autofill(); }
+    if (TOP) { var p = pageInfo(), key = [p.kind, p.app, p.sg, p.mp, p.mo].join('|'); if (key !== lastPage) { lastPage = key; call('page', p); } if (p.kind === 'login') autofill(); }
     var o = findOtp(); if (o && otpAsked !== o) { otpAsked = o; call('otp-wait'); }
     if (TOP) progress();
   }
@@ -286,7 +294,7 @@
     if (!m || !(Date.now() - (Number(m.t) || 0) < 12 * 36e5)) return;
     var t = (document.title + ' ' + (document.body ? txt(document.body).slice(0, 600) : '')).toLowerCase(), out = /login\.do|tab_?error|error\.do/i.test(location.pathname) || location.pathname === '/' || /session\s+(?:has\s+)?(?:expired|invalidated)|already\s+open\s+in\s+one\s+tab|log ?in|sign in/.test(t), P = m.p || 'The portal';
     call('progress', { t: out ? 'Reading stopped: ' + P + ' logged you out' : 'Reading stopped: the page changed',
-      l: (m.k === 'year' ? 'Daftr kept every application it read. Log in, then tap Daftr reader, Read this year (once): it goes on from where it stopped.' : 'Daftr kept what it read. Log in if needed, then tap Daftr reader, Read now.'), end: 'end' });
+      l: (m.k === 'old' ? 'Nothing is lost. Log in, then in Daftr: Portals, Read everything, Go on.' : m.k === 'year' ? 'Daftr kept every application it read. Log in, then tap Daftr reader, Read this year (once): it goes on from where it stopped.' : 'Daftr kept what it read. Log in if needed, then tap Daftr reader, Read now.'), end: 'end' });
   }
   function boot() { rdGone(); scan(); try { new MutationObserver(soon).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'] }); } catch (e) {} setTimeout(scan, 1500); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
@@ -625,6 +633,9 @@
   function fig(D, X) { /* suggestion 6: a figure that differs from the application is explained in the remark */
     if (!X.claimed || !has(D.inc)) return ''; var a = Number(String(D.inc).replace(/[^0-9]/g, '')), c = Number(X.claimed); if (!a || !c || a === c) return '';
     return ' The application says ' + inr(c) + ': ' + (has(D.inc_d) ? lc(String(D.inc_d).trim().replace(/[.]+$/, '')) : '[why your figure differs]') + '.'; }
+  /* 30.0: what an earlier report of this family said and this one does not, with the Patwari's reason (Daftr asks it beside the questions) */
+  var FAMN = { inc: 'income', since: 'residence', land: 'land', gov: 'government employee in the family', not: 'notification of the village' };
+  var famT = function (D) { var F = D.fam || {}, L = []; for (var k in F) if (F[k] && F[k].ok === 0 && has(F[k].w)) L.push(FAMN[k] + ' (' + String(F[k].t || '').trim() + '): ' + lc(String(F[k].w).trim().replace(/[.]+$/, ''))); return L.length ? ' Changed from the earlier report on this family: ' + L.join('; ') + '.' : ''; };
   function remark(svc, part, D, X) { D = D || {}; X = X || {};
     var late = X.late ? ' Delay: ' + (has(D.late) ? lc(String(D.late).trim().replace(/[.]+$/, '')) : '[reason, with dates]') + '.' : '';
     if (part === 'nt') { var how = (D.how || []).map(lc), hw = String(D.hwho || '').trim();
@@ -635,7 +646,7 @@
       ' The ' + (X.ph || X.nt ? 'reports' : 'papers') + ' ' + (D.agr === 'Y' ? (X.ph || X.nt ? 'agree with the papers' : 'support the claim') : D.agr === 'N' ? (X.ph || X.nt ? 'do not agree with the papers' : 'do not support the claim') + (has(D.agr_w) ? ': ' + lc(String(D.agr_w).trim().replace(/[.]+$/, '')) : ': [what differs]') : '[agree / do not agree] with the papers') + '. ' + recOf(D, 1) + late;
     var r = (D.recs || []).slice(); if (has(D.recs_o)) r.push(String(D.recs_o).trim());
     /* 30.0.0 part 3 (24 Dec 2026): a report without a visit is allowed, and says so in its first words */
-    return (D.went === 'N' ? 'No visit was made. Enquiry on ' : 'Field verification done on ') + (has(D.vis) ? dmy(D.vis) : '[date]') + ', ' + whom(D) + '. ' + phFacts(svc, D, X) + fig(D, X) + (r.length ? ' Records seen: ' + list(r) + '.' : '') + ' ' + recOf(D) + late + (X.pdf ? ' Signed report attached.' : ''); }
+    return (D.went === 'N' ? 'No visit was made. Enquiry on ' : 'Field verification done on ') + (has(D.vis) ? dmy(D.vis) : '[date]') + ', ' + whom(D) + '. ' + phFacts(svc, D, X) + fig(D, X) + (r.length ? ' Records seen: ' + list(r) + '.' : '') + famT(D) + ' ' + recOf(D) + late + (X.pdf ? ' Signed report attached.' : ''); }
   /** what one answer still lacks: '' when it is complete */
   function lack(x, D) { if (x.opt || (x.show && !x.show(D))) return ''; var v = D[x.k];
     if (x.t === 'chips' || x.t === 'who') return (v || []).length || has(D[x.k + '_o']) ? '' : x.l;
@@ -673,6 +684,133 @@
   G.RR29Q = { qs: qs, lack: lack, remark: remark, left: left, rows: rows, sim: sim, name: function (s) { return NAME[s] || s || ''; }, pf: pfOf, WHOM: WHOM, dmy: dmy, inr: inr, ft: ft };
 })(typeof window !== 'undefined' ? window : globalThis);
 
+/* 30.0 Revenue Plus, one file: what its page says, what does not agree in it, and the words for its boxes. One copy for the panel, the
+ * reader and Daftr's own pages. Pushpak's rules (1 Jan 2027): a fard goes with a tatima; joint and unpartitioned land needs the written
+ * consent of every co-sharer; missing consent is returned once, then rejected. A fard's "Send Back to User" has no box to write in: a reason
+ * from the menu and tick marks only. The boxes for remarks take only the signs - , and / so no full stop is ever written there. */
+(function (W) {
+  var tx = function (e) { return e ? String(e.value != null && /^(INPUT|TEXTAREA)$/.test(e.tagName) ? e.value : e.textContent || '').replace(/\s+/g, ' ').trim() : ''; };
+  var WHY = [['5', 'Area Mismatch'], ['7', 'Entitlement under probe'], ['13', 'Insufficient Documents'], ['12', 'Parcels not on latha'], ['11', 'Pending CLU'], ['6', 'Photoshopped Geotagged picture'], ['9', 'Power of Attorney without probate'], ['3', 'Revenue or Civil Court Stay'], ['4', 'Spot and record mismatch'], ['10', 'Violation of Ribbon Development Act'], ['1', 'Without Entitlement'], ['2', 'Without Possession']];
+  var TICK = [['con', 'Consent of cosharers(if applicable)'], ['gir', 'Copy of Girdawari'], ['jam', 'Copy of Jamabandi'], ['mut', 'Copy of Mutation'], ['pho', 'Geotagged photo of Vendor and Vendee'], ['deed', 'Previous sale deed(if applicable)'], ['skt', 'Rough Sketch']];
+  var RET = /^(area mismatch|entitlement of|insufficient documents|parcels|pending clu|photoshopped|power of attorney|revenue\s*\/?\s*civil|spot and record|violation of|without entitlement|without possession)/i;
+  var MON = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 }, p2 = function (n) { return (n < 10 ? '0' : '') + Number(n); };
+  /** "Oct 31 2026 8:21AM", "31/10/2026 08:21:00 AM", "30 Jul 1993" as 2026-10-31 08:21 */
+  function date(s) { s = String(s || '').replace(/\s+/g, ' ').trim(); var m, y, mo, d;
+    if ((m = /^([A-Za-z]{3})[a-z]*\.? (\d{1,2}),? (\d{4})/.exec(s))) { mo = MON[m[1].toLowerCase()]; d = m[2]; y = m[3]; }
+    else if ((m = /^(\d{1,2})[ -\/]([A-Za-z]{3})[a-z]*[ -\/,]+(\d{4})/.exec(s))) { mo = MON[m[2].toLowerCase()]; d = m[1]; y = m[3]; }
+    else if ((m = /^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})/.exec(s))) { d = m[1]; mo = m[2]; y = m[3]; } else if ((m = /^(\d{4})-(\d\d)-(\d\d)/.exec(s))) { y = m[1]; mo = m[2]; d = m[3]; }
+    if (!y || !mo || mo > 12) return ''; var o = y + '-' + p2(mo) + '-' + p2(d), t = /(\d{1,2}):(\d\d)(?::\d\d)?\s*([AP]M)?/i.exec(s.slice(m[0].length)); if (t) { var h = Number(t[1]); if (t[3]) h = h % 12 + (/p/i.test(t[3]) ? 12 : 0); o += ' ' + p2(h) + ':' + t[2]; } return o; }
+  /** whose login: TEHKASTIGARH, Tehsildar Kastigarh, PTDHANDHAL, PATWARI, Girdawar Kastigarh, Naib Tehsildar Top Neel */
+  function who(s) { s = String(s || '').toLowerCase().replace(/[^a-z]/g, ''); return !s ? '' : /naib|^nt/.test(s) ? 'nt' : /gird|kanungo|qanungo|^gq|^kgo/.test(s) ? 'gq' : /patw|^pt|^ph/.test(s) ? 'ph' : /^teh|tehsildar/.test(s) ? 'teh' : /user|applicant|citizen|vendor/.test(s) ? 'app' : ''; }
+  /** the movement table, whatever its columns are called: the date is the cell that is a date, the first login is who did it, the rest is the remark.
+   *  (The portal heads the remark's column "Pending With" on one page and "Action" on another.) */
+  function moves(t) { var out = []; if (!t) return out; [].slice.call(t.rows, 1).forEach(function (r) { var c = r.cells; if (!c || c.length < 3 || r.querySelector('table') || r.querySelector('th')) return; var L = [].map.call(c, tx), o = { id: L[0], by: '', t: '', at: '' }, rest = [];
+      L.slice(1).forEach(function (v) { if (!v) return; if (!o.at && date(v) && v.length < 32) o.at = date(v); else if (!o.by && who(v) && v.length < 60) o.by = v; else rest.push(v); }); if (!o.by && rest.length > 1) o.by = rest.shift(); o.t = rest.join(', ').slice(0, 400); if (o.by || o.t) out.push(o); }); return out; }
+  /** the file page as plain facts. Never the Aadhaar number, a mobile or an email. */
+  function read(D) { var q = function (k) { return D.querySelector('[id$="_' + k + '"]') || D.querySelector('[name$="$' + k + '"]'); }, v = function (k, n) { return tx(q(k)).slice(0, n || 160); }, no = v('txtApplicationNo', 40); if (!no) return null;
+    var P = { no: no, svc: v('txtService'), n: v('txtApplicantName'), v: v('txtVillage'), kw: v('txtKhewat'), kt: v('txtKhata'), kh: v('txtKhasra'), ot: v('txtOwnershipType'), oc: v('txtOwnersCount', 10), op: v('txtOwnershipPercentage', 10), ur: v('txtUserRemarks', 400), vn: v('txtVendee'), vp: v('txtParentageVendee'), vo: v('txtOccupationVendee'), vl: v('txtLandInVillage', 40), vu: v('txtLandInUT', 40) };
+    P.mv = moves(D.querySelector('table[id$="GridViewMembersRemarks"]'));
+    P.hist = [].map.call(D.querySelectorAll('[id*="GridViewModal_lblAppNo_"]'), function (e) { var k = e.id.split('_').pop(), g = function (n) { return tx(D.querySelector('[id$="GridViewModal_' + n + '_' + k + '"]')); }; return { a: tx(e), n: g('lblApplicantName').slice(0, 80), d: date(g('lblIssueDate')) }; }).slice(0, 20);
+    if (q('lblKhasraNorth') || q('lblOwnershipTypeByTehsildar')) { var S = ['North', 'East', 'South', 'West'];
+      P.p = { of: v('lblFardIssuedOfByPatwari'), kn: S.map(function (x) { return v('lblKhasra' + x, 60); }), on: S.map(function (x) { return v('lblOwner' + x, 80); }), kw: v('lblKhewat'), kt: v('lblKahta'), kh: v('lblKhasra'), k: v('lblKanal', 12), m: v('lblMarls', 12), sq: v('lblsqft', 12), ot: v('lblOwnershipTypeByTehsildar') || v('lblOwnerShipTpe'), nm: v('lblOwnerNameFullDes', 300), cu: v('lblCultivatorNameFullDes', 300), rec: v('LblOwnershipDetailPerKhewat', 400),
+        skw: v('lblTotalShareKewat', 40), akw: v('lblAreaAlienatedKewat', 40), skh: v('lblTotalShareKhasra', 40), akh: v('lblAreaAlienatedKhasra', 40), pos: v('lblIsInpossession', 20), enc: v('lblEncroachedLand', 20), con: v('lblConsentforAlienation', 20), dis: v('lblanyDisputeOnLand', 20), mp: v('lblunderMasterPlan', 20), ves: v('lblVested', 20), ros: v('lblunderRoshniScheme', 20), laq: v('lblunderLandAcquisitionAct', 20), mor: v('lblmortgagedorLease', 20), fit: v('lblFitForAlienation', 20), vac: v('lblVacantBuiltUp', 40), dur: v('lblDurationofpossession', 40), la: v('lblLat', 20), ln: v('lblLong', 20), soil: v('lblTxtSoilRecordJamabandi', 40), src: v('lblTxtSourceofTatima', 80), br: v('lblBriefSummary', 800), bar: v('lblbarredTypeStr', 200), rem: v('lblPatwariRemarks', 800) };
+      P.gq = v('lblGirdwarRemarks', 800); P.nt = v('lblNaibTehsildarRemarks', 800); var any = ['of', 'kh', 'k', 'm', 'ot', 'nm', 'rec', 'rem', 'br'].some(function (k) { return P.p[k]; }); if (!any) delete P.p; }
+    P.docs = []; [].forEach.call(D.querySelectorAll('a[id*="LinkButton"]'), function (a) { if (!/view uploaded|view document/i.test(tx(a))) return; var l = labelOf(a); if (l) P.docs.push(l.slice(0, 80)); });
+    P.mut = [].slice.call((D.querySelector('table[id$="GridMutationFinal"]') || { rows: [] }).rows, 1).map(function (r) { var c = [].map.call(r.cells, tx); return c.length < 10 ? null : { n: c[2], d: date(c[3]), t: c[4], a: c[5].slice(0, 80), b: c[6].slice(0, 80) }; }).filter(Boolean).slice(0, 20);
+    return P; }
+  /** the words before a "View Uploaded Document" link */
+  function labelOf(a) { var b = a.closest('[class*="col-"]') || a.parentElement, p = b && b.previousElementSibling; for (var i = 0; p && i < 2 && !tx(p); i++) p = p.previousElementSibling; return tx(p).replace(/[:\s]+$/, ''); }
+  /** "7 kanal 2 marla", "2K-4M", "6 Kanal" in marla */
+  function marla(s) { s = String(s || '').toLowerCase(); var k = /([\d.]+)\s*(?:k\b|kanal)/.exec(s), m = /([\d.]+)\s*(?:m\b|marla)/.exec(s); return k || m ? Number((k || [0, 0])[1]) * 20 + Number((m || [0, 0])[1]) : null; }
+  var N = function (s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]/g, ''); }, yes = function (s) { return /^\s*(y|yes|haan)\b/i.test(s || ''); }, self = function (s) { return /self|applicant|khud/i.test(s || ''); }, D_ = function (d) { return d ? String(d).slice(0, 10).split('-').reverse().join('-') : ''; };
+  var near = function (a, b) { var f = function (s) { return String(s || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean); }, x = f(a), y = f(b); if (x.length < 5 || y.length < 5) return 0; var h = {}; y.forEach(function (w) { h[w] = 1; }); return x.filter(function (w) { return h[w]; }).length / Math.max(x.length, y.length); };
+  /** the returns to the applicant, from the Tehsildar's own lines in the movement */
+  function rets(mv) { return (mv || []).filter(function (m) { return who(m.by) === 'teh' && RET.test(m.t); }).map(function (m) { return { d: String(m.at).slice(0, 10), t: m.t, con: /consent/i.test(m.t) }; }); }
+  /** who holds it now: what was done after the Tehsildar last sent it to the field. u: in the field, pg: the page's facts if read */
+  function at(mv, fard, pg) { var L = (mv || []).slice(), i = -1; if (!L.length) return ''; L.forEach(function (m, n) { if (who(m.by) === 'teh' && !RET.test(m.t)) i = n; }); var last = L[L.length - 1]; if (who(last.by) === 'teh' && RET.test(last.t)) return 'app'; var A = L.slice(i + 1).map(function (m) { return who(m.by); });
+    if (A.indexOf('ph') < 0) return 'ph'; if (!fard) return 'teh'; var t = String(last.at), seen = pg && pg.at && pg.at >= t, g = A.indexOf('gq') >= 0 || (seen && pg.gq), n = A.indexOf('nt') >= 0 || (seen && pg.nt); return !seen && A.indexOf('gq') < 0 && A.indexOf('nt') < 0 ? 'nt' : !g ? 'gq' : !n ? 'nt' : 'teh'; }
+  /** is the land joint? what the Patwari chose, or the record's "etc" */
+  function joint(P) { var p = P && P.p; if (!p) return null; return /share/i.test(p.ot) || /\b(etc|and others|vagairah|wagera)\b/i.test(p.rec) ? 1 : 0; }
+  /** what does not agree: k, b 1 to be corrected, 0 to be looked at, t the fault, s the facts, w who can put it right (ph, app), r words for the box */
+  function check(P, x) { var O = [], p = P && P.p, add = function (k, b, t, s, w, r) { O.push({ k: k, b: b, t: t, s: s || '', w: w || 'ph', r: r || '' }); }; x = x || {}; if (!P) return O; var per = /perusal|self use|own use/i.test(x.purpose || (p && p.of) || ''), dt = x.td || '';
+    if (p) { var j = joint(P), one = /sole|owner/i.test(P.ot) && Number(P.oc) === 1 && !/share/i.test(P.ot);
+      if (j && !per) { if (!yes(p.con)) add('con', 1, 'Consent of the co-sharers is missing', 'The land is joint. The Patwari says consent is not given.', 'app', 'consent of co-sharers'); else add('con', 0, 'Joint land: see whose consent is uploaded', 'The Patwari says consent is given. Every co-sharer must have signed. Look in the supporting documents.'); }
+      if (j && one) add('own', 0, 'The applicant wrote one owner, the record shows co-sharers', p.rec.slice(0, 120));
+      var bl = ['North', 'East', 'South', 'West'].filter(function (d, i) { return !p.kn[i] && !p.on[i]; }); if (bl.length) add('side', 1, bl.join(', ') + (bl.length > 1 ? ' boundaries are' : ' boundary is') + ' blank', 'All four sides, as in the tatima', 'ph', 'boundary on ' + bl.join(', '));
+      var sf = p.on.filter(self).length; if (!bl.length && sf >= 3) add('side', 0, sf === 4 ? 'All four sides show the applicant\'s own land' : 'Three sides show the applicant\'s own land', 'Compare the boundaries with the tatima.' + (j ? ' The land is joint, so the neighbours can be co-sharers.' : ''));
+      var la = Number(p.la), ln = Number(p.ln), dum = !la || !ln || (Math.round(la) === la && Math.round(ln) === ln); if (!per) { if (dum) add('geo', 1, p.la ? 'The place is not real: ' + p.la + ', ' + p.ln : 'The place of the spot is blank', 'The coordinates must be those of the land', 'ph', 'true coordinates of the spot'); else if (x.geo && x.geo.known && !x.geo.inside) add('geo', 1, 'The place is not in ' + (x.geo.village || P.v), p.la + ', ' + p.ln + ' is in ' + x.geo.where, 'ph', 'coordinates of the spot, those given are outside the village'); }
+      if (P.kh && p.kh && N(P.kh) !== N(p.kh)) add('kh', 1, 'The khasra does not match', 'Applied for ' + P.kh + ', reported on ' + p.kh, 'ph', 'khasra number, applied ' + P.kh + ' and reported ' + p.kh);
+      var w = marla(p.skw), s = marla(p.skh), a = (Number(p.k) || 0) * 20 + (Number(p.m) || 0) + (Number(p.sq) || 0) / 272.25;
+      if (w != null && s != null && w < s) add('shr', 1, 'The shares do not add up', 'Share in the khewat ' + p.skw + ', in the khasra alone ' + p.skh, 'ph', 'share in khewat ' + p.skw + ' is less than share in khasra ' + p.skh);
+      if (a && s != null && a > s + .01) add('area', 1, 'The area is more than the applicant\'s share', 'Asked for ' + p.k + ' kanal ' + p.m + ' marla, share in the khasra ' + p.skh, 'ph', 'area applied is more than the share in the khasra'); if (!a && !per) add('area', 1, 'The area is blank', '', 'ph', 'area of the land');
+      if (p.pos && !yes(p.pos)) add('pos', 1, 'The applicant is not in possession', 'As reported by the Patwari', 'app', 'applicant is not in possession');
+      [['dis', 'A court case is reported on this land'], ['enc', 'Encroachment on State or common land is reported'], ['laq', 'The land is under acquisition'], ['mor', 'The land is mortgaged or on lease'], ['ros', 'Reported as State land or Roshni land'], ['ves', 'Ownership came under the Act of 2001']].forEach(function (c) { if (yes(p[c[0]])) add(c[0], c[0] === 'ves' ? 0 : 1, c[1], 'As reported by the Patwari. Read the record before you decide.', 'app', c[1].toLowerCase()); });
+      if (p.bar && !/^(none|no|nil|na|n\/a|not applicable)$/i.test(p.bar.trim())) add('bar', 1, 'A bar on transfer is reported', p.bar.slice(0, 160), 'app', 'bar on transfer reported, ' + p.bar.slice(0, 80)); if (/^\s*no\b/i.test(p.fit)) add('fit', 1, 'The Patwari says the land is not fit for transfer', '', 'app', 'land reported not fit for alienation');
+      var W2 = (p.rem || p.br).trim(); if (W2.length < 25) add('wrd', 0, 'The Patwari\'s remark says almost nothing', W2 ? '"' + W2 + '"' : 'No remark', 'ph', 'report on the spot visit');
+      [['gq', 'Girdawar'], ['nt', 'Naib Tehsildar']].forEach(function (c) { var t = P[c[0]]; if (!t) return; if (near(t, p.rem) > .85) add(c[0], 0, 'The ' + c[1] + ' wrote the Patwari\'s words again', 'No finding of their own'); else if (t.length < 20) add(c[0], 0, 'The ' + c[1] + ' gives no finding', '"' + t + '"'); }); }
+    var h = (P.hist || []).filter(function (e) { return e.d && e.a !== P.no; }).sort(function (a, b) { return a.d < b.d ? 1 : -1; })[0]; if (h) { var days = dt ? Math.round((Date.parse(dt) - Date.parse(h.d)) / 864e5) : 0; add('old', 0, 'A fard was issued on this land on ' + D_(h.d), h.a + ', to ' + h.n + (days && days <= 365 ? '. Ask whether a deed was registered on it.' : '.')); }
+    var dm = {}; (P.mut || []).forEach(function (m) { var n = String(Number(m.n) || m.n); if (dm[n] && dm[n] !== m.d) add('mut', 1, 'Mutation ' + n + ' carries two dates', D_(dm[n]) + ' and ' + D_(m.d), 'ph', 'date of mutation ' + n); dm[n] = dm[n] || m.d; });
+    return O; }
+  var safe = function (s, n) { var t = String(s || '').replace(/['’]s\b/g, '').replace(/[^A-Za-z0-9 ,\/-]/g, ' ').replace(/\s+/g, ' ').replace(/\s+,/g, ',').replace(/[ ,]+$/, '').trim(); n = n || 300; if (t.length <= n) return t; t = t.slice(0, n + 1); return t.slice(0, t.lastIndexOf(' ')).replace(/[ ,-]+$/, ''); };
+  var list = function (L) { return L.length < 2 ? L.join('') : L.slice(0, -1).join(', ') + ' and ' + L[L.length - 1]; };
+  /** the Tehsildar's words. a: who has not signed (names), ret: the earlier return, pts: what is wrong, days */
+  function teh(k, a) { a = a || {}; var w = (a.who || '').trim(), P = (a.pts || []).filter(Boolean);
+    if (k === 'rej') return safe(a.con ? 'Land is joint and unpartitioned, application was returned once on ' + D_(a.ret) + ' for written consent of co-sharers, consent' + (w ? ' of ' + w : '') + ' is still not on the file, tatima of a specific portion cannot be certified without consent or partition, hence rejected' : (a.ret ? 'Application was returned on ' + D_(a.ret) + ', ' : '') + list(P) + ', hence rejected');
+    if (k === 'pat') return safe(a.con && !P.length ? 'Land is joint and unpartitioned, consent' + (w ? ' of ' + w : ' of all co-sharers') + ' is not on the file, obtain it or report the stand taken in writing within 2 days' : 'Please verify again and correct - ' + list(P.concat(a.con ? ['consent of co-sharers' + (w ? ', ' + w + ' has not signed' : '')] : [])) + ' - fresh report within 2 days', 300);
+    return safe('Report and tatima seen, record and consent in order, fard may be issued'); }
+  /** the message to the applicant: the portal itself cannot say what exactly is missing */
+  function msg(o, lang) { var hi = lang === 'hi', who1 = (o.who || '').trim(), L = [], c = o.con;
+    if (hi) { L.push('आपकी फ़र्द की अर्ज़ी ' + o.no + ' वापस की गई है।', ''); if (c) L.push('ज़मीन साझी है। ' + (who1 ? who1 + ' की' : 'सभी हिस्सेदारों की') + ' लिखित सहमति नहीं लगी है।'); if ((o.pts || []).length) L.push('यह भी ठीक करें:'); (o.pts || []).forEach(function (p, i) { L.push((i + 1) + '. ' + p); }); L.push('', (c ? 'सहमति लगाकर' : 'ठीक करके') + ' अर्ज़ी दोबारा भेजें।' + (c ? ' बिना सहमति के अर्ज़ी रद्द हो जाएगी।' : ''), '', 'तहसील कार्यालय ' + (o.teh || '')); }
+    else if (lang === 'hl') { L.push('Aapki fard application ' + o.no + ' wapas ki gayi hai.', ''); if (c) L.push('Zameen saanjhi hai. ' + (who1 ? who1 + ' ki' : 'Sabhi hissedaaron ki') + ' likhit sehmati (consent) nahi lagi hai.'); if ((o.pts || []).length) L.push('Yeh bhi theek karein:'); (o.pts || []).forEach(function (p, i) { L.push((i + 1) + '. ' + p); }); L.push('', (c ? 'Sehmati laga kar' : 'Theek karke') + ' application dobara bhejein.' + (c ? ' Bina sehmati ke application radd ho jayegi.' : ''), '', 'Tehsil Office ' + (o.teh || '')); }
+    else { L.push('Your fard application ' + o.no + ' is returned.', ''); if (c) L.push('The land is joint. The written consent of ' + (who1 || 'all co-sharers') + ' is not attached.'); if ((o.pts || []).length) L.push('Please also correct:'); (o.pts || []).forEach(function (p, i) { L.push((i + 1) + '. ' + p); }); L.push('', 'Send the application again with ' + (c ? 'the consent. Without it the application will be rejected.' : 'these corrected.'), '', 'Tehsil Office ' + (o.teh || '')); }
+    return L.join('\n').trim(); }
+  /** the Patwari's remark. a: ld joint|part|sole, co yes|no, ho how it stands partitioned, kh */
+  function pat(a, P) { var kh = a.kh || (P && P.kh) || '', k = kh ? 'Khasra ' + kh : 'the land'; if (a.ld === 'joint' && a.co === 'no') return safe('Spot visited' + (a.vd ? ' on ' + D_(a.vd) : '') + ', land is joint and unpartitioned, tatima of a specific portion cannot be certified without consent of co-sharers or partition' + (a.who ? ', ' + a.who + ' has not signed' : ''));
+    return safe('Spot visited' + (a.vd ? ' on ' + D_(a.vd) : '') + ', ' + (a.ld === 'joint' ? 'land is joint, written consent of all co-sharers is uploaded' : a.ld === 'sole' ? k + ' stands in the sole ownership of the applicant' : k + ' stands partitioned' + (a.ho === 'pvt' ? ' by private partition affirmed by the competent officer' : a.ho === 'ord' ? ' by order of the competent officer' : '') + ' and the applicant holds this portion') + ', tatima, boundaries and photo agree with the site'); }
+  /** the Girdawar's and the Naib Tehsildar's remark. a: how rec|spot|ph, hw the record or the person, bad: points not right, ld, co */
+  function nt(a, P, post) { var h = { rec: a.hw ? a.hw : 'the jamabandi and mutation register', spot: 'the site' + (a.hd ? ' on ' + D_(a.hd) : ''), ph: a.hw ? a.hw : 'the co-sharers' }[a.how] || '', kh = (P && P.kh) ? 'Khasra ' + P.kh : 'the land', bad = (a.bad || []).filter(Boolean);
+    if (bad.length) return safe('Patwari report seen and checked with ' + h + ', not correct on - ' + list(bad) + ' - returned to the Patwari for a fresh report on these points within 2 days');
+    return safe('Patwari report and tatima seen and checked with ' + h + ' - ' + (a.ld === 'joint' ? kh + ' is joint and unpartitioned, ' + (a.co === 'no' ? 'consent of all co-sharers is not on the file, fard with tatima of a specific portion is not recommended' : 'written consent of all co-sharers is on the file, fard with tatima may be issued') : a.ld === 'part' ? kh + ' stands partitioned, fard with tatima may be issued' : kh + ' is in the sole ownership of the applicant, fard with tatima may be issued')); }
+  /** the other services of Revenue Plus where a remark is enough */
+  var OTH = [[/encumbrance/i, 'enc', 'Record of Khasra {kh} of village {v} seen from {y}, {c}', ['y', 'c']], [/jamabandi/i, 'copy', 'Extract of jamabandi {y} for Khasra {kh}, village {v}, compared with the record and uploaded', ['y']], [/girdawari/i, 'copy', 'Extract of girdawari {y} for Khasra {kh}, village {v}, compared with the record and uploaded', ['y']], [/copy of mutation/i, 'copy', 'Copy of mutation {y}, village {v}, compared with the mutation register and uploaded', ['y']], [/chul/i, 'copy', 'Extract of chulha register for village {v} compared with the register and uploaded, members of the household as recorded', []], [/masavi|latha/i, 'copy', 'Extract of aks masavi of Khasra {kh}, village {v}, compared with the latha and uploaded', []], [/land use/i, 'clu', '', []]];
+  function other(svc, a, P) { var o = OTH.filter(function (x) { return x[0].test(svc || ''); })[0]; if (!o) return ''; var c = a.c === 'none' ? 'no mortgage, charge, attachment or stay is entered' : a.ct ? 'entry found - ' + a.ct : '[what is entered]'; return safe(o[2].replace('{kh}', (a.kh || P.kh || '-')).replace('{v}', P.v || '-').replace('{y}', (a.y || '[year]')).replace('{c}', c)).replace(/\bKhasra - of\b|\bKhasra -,/g, ''); }
+  var kind = function (svc) { var o = OTH.filter(function (x) { return x[0].test(svc || ''); })[0]; return /^\s*fard/i.test(svc || '') ? 'fard' : o ? o[1] : /demarcat|measurement/i.test(svc || '') ? 'dem' : /mutation/i.test(svc || '') ? 'mut' : ''; };
+  return W.RPF46 = { read: read, moves: moves, date: date, who: who, at: at, rets: rets, joint: joint, check: check, teh: teh, msg: msg, pat: pat, nt: nt, other: other, kind: kind, safe: safe, labelOf: labelOf, WHY: WHY, TICK: TICK, RET: RET, marla: marla, D: D_ };
+})(typeof window !== 'undefined' ? window : globalThis);
+
+/* 30.0, point 5: everything uploaded on one application, gathered on the portal's own page with the official's own login and given to Daftr,
+ * which makes one PDF of it with a first page (details, movement, dates, remarks). Pushpak, 1 Jan 2027: "an option in Daftr panel to download
+ * everything that has been uploaded for an application ... Basically a summary of whole application, its movement, due dates".
+ * "To share" leaves out Aadhaar, bank papers and identity proofs. Nothing is pressed on the portal, no copy is kept on the server. */
+(function (W) {
+  var tx = function (e) { return e ? String(e.textContent || e.value || '').replace(/\s+/g, ' ').trim() : ''; };
+  var PRIV = /aa?dha+r|uidai|\bbank|pass\s*book|account|cheque|identity proof|id proof|pan card/i;
+  var magic = function (u) { var h = function (a) { return a.every(function (v, i) { return u[i] === v; }); }; return h([0x25, 0x50, 0x44, 0x46]) ? 'application/pdf' : h([0xFF, 0xD8, 0xFF]) ? 'image/jpeg' : h([0x89, 0x50, 0x4E, 0x47]) ? 'image/png' : h([0x47, 0x49, 0x46]) ? 'image/gif' : ''; };
+  var b64 = function (u) { var s = '', C = 0x8000; for (var i = 0; i < u.length; i += C) s += String.fromCharCode.apply(null, u.subarray(i, i + C)); return btoa(s); };
+  var un64 = function (s) { var b = atob(s.replace(/\s+/g, '')), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
+  function get(m, u, body, hd) { var h = Object.assign({}, hd || {}); if (body != null) h['Content-Type'] = 'application/x-www-form-urlencoded; charset=UTF-8'; return fetch(u, { method: m, body: body == null ? undefined : body, headers: h, credentials: 'include' }).then(function (r) { return r.arrayBuffer().then(function (b) { return { ok: r.ok, st: r.status, b: new Uint8Array(b), url: r.url || u }; }); }); }
+  /** the answer itself, or the paper its page holds. had: addresses that stood on the page before the tap (another document's) */
+  async function paper(x, had, hd, again) { var t = magic(x.b); if (t) return { u: x.b, t: t }; if (!x.ok) throw new Error('the portal answered ' + x.st); var s = new TextDecoder('utf-8').decode(x.b.slice(0, 4000000)), d = /data:(application\/pdf|image\/(?:png|jpe?g|gif));base64,([A-Za-z0-9+\/=\s]{200,})/i.exec(s); if (/type=["']password["']/i.test(s)) throw new Error('the login has ended'); if (d && had.indexOf(d[2].slice(0, 200)) < 0) return { u: un64(d[2]), t: d[1].toLowerCase() }; if (again) return null;
+    var re = /<(iframe|embed|object|img)\b[^>]*?\b(src|data)\s*=\s*["']([^"']+)["']|window\.open\(\s*['"]([^'"]+)['"]/gi, m; while ((m = re.exec(s))) { var raw = m[3] || m[4] || '', v = raw.replace(/&amp;/g, '&'); if (!v || /^(javascript|#|data:|about:)/i.test(v) || /\.(css|js|ico|svg)(\?|$)|login|logout|default\.aspx/i.test(v) || (/^img$/i.test(m[1] || '') && !/\.(ashx|do)(\?|$)/i.test(v))) continue; if (had.indexOf(raw) >= 0 || had.indexOf(v) >= 0) continue; var a; try { a = new URL(v, x.url); } catch (e) { continue; } if (a.host !== location.host) continue; var r = await paper(await get('GET', a.href, null, hd), had, hd, 1); if (r) return r; }
+    return null; }
+  /** a large photo is made smaller, so that the whole file can be sent */
+  function small(u, t) { if (t === 'application/pdf' || (u.length < 700000 && t !== 'image/gif')) return Promise.resolve({ u: u, t: t }); return new Promise(function (res) { var I = new Image(), url = URL.createObjectURL(new Blob([u], { type: t })); I.onload = function () { try { var k = Math.min(1, 1700 / Math.max(I.width, I.height)), c = document.createElement('canvas'); c.width = Math.round(I.width * k); c.height = Math.round(I.height * k); var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(I, 0, 0, c.width, c.height); var v = un64(c.toDataURL('image/jpeg', .74).split(',')[1]); URL.revokeObjectURL(url); res(v.length < u.length || t === 'image/gif' ? { u: v, t: 'image/jpeg' } : { u: u, t: t }); } catch (e) { res({ u: u, t: t }); } }; I.onerror = function () { res({ u: u, t: t }); }; I.src = url; }); }
+  /* ---- Revenue Plus: the links of the open page, each asked with the page's own form ---- */
+  function rpList() { var L = []; [].forEach.call(document.querySelectorAll('a[id*="LinkButton"],a[id*="lbtnDownload"],a[id*="lblFardPreview"]'), function (a) { var w = tx(a); if (!/^(view|preview|download)\b[a-z ]{0,30}\b(documents?|certificate|fard|report|sketch)$/i.test(w) || /previously/i.test(w)) return; var m = /__doPostBack\(\s*['"]([^'"]*)['"]\s*,\s*['"]([^'"]*)['"]/.exec(a.getAttribute('href') || ''), all = /^download uploaded/i.test(w), n = all ? 'All uploaded documents' : /fard/i.test(w) ? 'Draft of the fard' : (W.RPF46 && W.RPF46.labelOf(a)) || w; if (!m) return;
+      L.push({ n: n.slice(0, 90), all: all, go: function () { var f = a.closest('form') || document.forms[0], fd = new FormData(f), p = new URLSearchParams(); fd.forEach(function (v, k) { if (typeof v === 'string') p.append(k, v); }); p.set('__EVENTTARGET', m[1]); p.set('__EVENTARGUMENT', m[2]); return get('POST', f.action || location.href, p.toString()); } }); });
+    return L.some(function (x) { return !x.all; }) ? L.filter(function (x) { return !x.all; }) : L; }
+  /* ---- JanSugam: the application's annexures and the PDFs of the officials' stages; P: [{ who, html }] ---- */
+  function jsList(P, tok) { var L = [], seen = {}, hd = { 'X-Requested-With': 'XMLHttpRequest', OWASP_CSRFTOKEN: tok }, go = function (u, p) { return function () { var b = new URLSearchParams(p); b.set('OWASP_CSRFTOKEN', tok); return get('POST', u, b.toString(), hd); }; };
+    P.forEach(function (pg) { var d = new DOMParser().parseFromString(pg.html, 'text/html'), sv = /viewUploadedDoc\.do[^;]*?serviceId=(\d+)&(?:amp;)?appId=(\d+)/.exec(pg.html) || [];
+      [].forEach.call(d.querySelectorAll('[onclick*="viewRepositoryDocByToken"],[onclick*="viewUploadedDoc"],[href*="viewRepositoryDocByToken"],[href*="viewUploadedDoc"]'), function (e) { var o = (e.getAttribute('onclick') || '') + ' ' + (e.getAttribute('href') || ''), m = /(viewRepositoryDocByToken|viewUploadedDoc|viewUploadedDocument)\(\s*['"]([^'"]+)['"]\s*(?:,\s*['"]([^'"]*)['"])?/.exec(o); if (!m || seen[m[2]]) return; seen[m[2]] = 1; var w = tx(e), lb = e.closest('.tdata,.trow,tr'), l = lb && lb.querySelector('label.lbl,td'); if (/^(view|download|)$/i.test(w) && l && !l.contains(e)) w = tx(l); w = (w.replace(/[*:]+\s*$/, '').replace(/\s*\(PDF Format\)/i, '') || m[3] || 'Document').slice(0, 80);
+        L.push({ n: pg.who ? pg.who + ': ' + w : w, go: m[1] === 'viewRepositoryDocByToken' ? go('viewDocument.do', { token: m[2] }) : m[1] === 'viewUploadedDoc' ? go('viewUploadedDoc.do', { token: m[2], fileName: m[3] || '', serviceId: sv[1] || '', appId: sv[2] || '' }) : go('viewActionEnclosureImage.do', { actionEnclId: m[2] }) }); }); }); return L; }
+  /** o: { portal, app, all 1 with Aadhaar and bank, sum the first page's facts, pages and tok (JanSugam), say(text), open(args) } */
+  W.__daftrWhole = async function (o) { var L = o.portal === 'rp' ? rpList() : jsList(o.pages || [], o.tok || ''), D = [], no = [], had = '', tot = 0, MAX = 30000000; try { had = document.documentElement.innerHTML; } catch (e) {} var hd = o.portal === 'js' ? { 'X-Requested-With': 'XMLHttpRequest', OWASP_CSRFTOKEN: o.tok || '' } : {};
+    for (var i = 0; i < L.length; i++) { var x = L[i]; if (!o.all && PRIV.test(x.n)) { no.push([x.n, 'left out, private']); continue; } o.say((i + 1) + ' of ' + L.length + ': ' + x.n); try { var r = await paper(await x.go(), had, hd); if (!r) { no.push([x.n, 'not uploaded, or not a PDF or a photo']); continue; } var s = await small(r.u, r.t); if (tot + s.u.length > MAX || s.u.length > 11000000) { no.push([x.n, 'too big, ' + Math.round(s.u.length / 1e6) + ' MB']); continue; } tot += s.u.length; D.push({ n: x.n, t: s.t, u: s.u }); } catch (e) { no.push([x.n, String(e && e.message || e).slice(0, 80)]); if (/login has ended/.test(String(e && e.message))) throw new Error('Your login on the portal has ended. Log in again, then tap it again.'); } }
+    o.say('Giving ' + D.length + ' documents to Daftr'); var id = Math.random().toString(36).slice(2), B = [[]], z = 0; D.forEach(function (d) { if (z && z + d.u.length > 9000000) { B.push([]); z = 0; } z += d.u.length; B[B.length - 1].push({ n: d.n, t: d.t, b: b64(d.u) }); });
+    for (var k = 0; k < B.length; k++) await o.open({ from: o.portal, whole: { id: id, i: k, of: B.length, docs: B[k], sum: k ? null : o.sum, no: k ? null : no, app: o.app, all: o.all ? 1 : 0 } }); return { n: D.length, no: no }; };
+})(window);
+
 /* 27.0.0 The Daftr panel, on the portal page itself (his FREEZE 19 Dec 2026, 12:48 PM IST; boards 16-27).
  * "Daftr will augment service delivery on the actual govt portals": a remark is written once, in the portal's own box.
  * The same file runs in the Daftr app (after portal.js) and in the Daftr extension on the office computers (pnl.js).
@@ -692,7 +830,7 @@ function daftrPanel(T) {
   T.kind = function () { try { return kind(); } catch (e) { return ''; } };
   T.code = function () { try { return String(appOnPage() || '').split('/')[0].split('-').pop().toUpperCase().replace(/[^A-Z]/g, ''); } catch (e) { return ''; } };
   var PNAME = { js: 'JanSugam', rp: 'Revenue Plus', aas: 'Auto Appeals', rc: 'RCCMS' }[PORTAL];
-  var NAVY = '#0F2A4A', SAFF = '#E9B872', GREEN = '#15803D', AMBER = '#B45309', RED = '#B91C1C';
+  var NAVY = '#02414a', SAFF = '#ffc93c', GREEN = '#15803D', AMBER = '#B45309', RED = '#B91C1C';
   var REF = /JK-[A-Z]{2,6}-[A-Z0-9]{2,8}\/\d{4}\/\d{3,9}/g;
 
   /* ---------- small helpers ---------- */
@@ -719,7 +857,7 @@ function daftrPanel(T) {
   /* ---------- the panel's own box (its own styles, apart from the portal's) ---------- */
   var host = null, R = null, open = false, VV = window.visualViewport, WIDE = !T.app && window.innerWidth >= 900;
   var CSS = ':host{all:initial}*{box-sizing:border-box;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}' +
-    '.w{background:#fff;color:#14202E;border:1px solid #DCE2EA;border-radius:14px 14px 0 0;box-shadow:0 -6px 24px rgba(15,42,74,.22);font-size:14px;line-height:1.4;overflow:hidden}' +
+    '.w{background:#fff;color:#14202E;border:1px solid #DCE2EA;border-radius:14px 14px 0 0;box-shadow:0 -6px 24px rgba(2,65,74,.22);font-size:14px;line-height:1.4;overflow:hidden}' +
     '.wide .w{border-radius:14px;margin:0 12px 12px 0}' +
     '.bar{display:flex;align-items:center;gap:8px;padding:8px 10px;background:' + NAVY + ';color:#fff;cursor:pointer;min-height:48px}' +
     '.d{width:28px;height:28px;border-radius:8px;background:' + SAFF + ';color:' + NAVY + ';font-weight:800;display:flex;align-items:center;justify-content:center;flex:none}' +
@@ -740,6 +878,8 @@ function daftrPanel(T) {
     '.rq{padding:8px 0;border-bottom:1px solid #EEF1F5}.rq>b{display:block;font-size:14px;margin-bottom:4px}.rq i{display:block;font-size:12.5px;color:#64748B;margin-top:3px}.rq input[type=text],.rq input[type=number],.rq input[type=date],.rq input[type=password],.rq textarea{font:inherit;font-size:15px;width:100%;margin-top:4px;padding:8px;border:1px solid #CBD5E1;border-radius:8px;background:#fff;color:#14202E}' +
     '.sg{display:flex;gap:6px}.sg.wr{flex-wrap:wrap}.sg button{margin:2px 0 0;flex:0 0 auto}.sg button.on{background:' + NAVY + ';color:#fff;border-color:' + NAVY + '}.dt{display:flex;gap:6px;align-items:center}.dt input{flex:1}.dt button{margin:4px 0 0}' +
     '.rmk{border:1px dashed #94A3B8;border-radius:10px;padding:8px 10px;font-size:14px;background:#F8FAFC;white-space:pre-wrap}mark{background:#FDE68A;color:#78350F;border-radius:3px;padding:0 2px}label.fb{display:inline-block;margin-top:6px;padding:9px 12px;border:1px solid #DCE2EA;border-radius:10px;font-size:14px}label.fb input{font-size:12px;max-width:100%}' +
+    '.vd{display:flex;gap:10px;align-items:flex-start;padding:2px 0 8px}.vd i{flex:none;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font:800 17px/1 system-ui,sans-serif;color:#fff;background:#5b6f71}.vd i.g{background:' + GREEN + '}.vd i.r{background:' + RED + '}.vd i.a{background:' + AMBER + '}.vd b{display:block;font-size:17px;line-height:1.3}.vd span{display:block;font-size:13px;color:#475569;margin-top:2px}.sec .rm1{border-left:3px solid ' + NAVY + ';background:#eef6f5;border-radius:0 10px 10px 0;padding:8px 10px;font-size:14px;margin:4px 0;white-space:pre-wrap}' +
+    'button.big{display:block;width:100%;margin:8px 0 0;min-height:50px;font-size:16px;font-weight:700}details.fo{border-top:1px solid #dbe6e5}details.fo>summary{display:flex;align-items:center;gap:8px;min-height:50px;cursor:pointer;list-style:none;font-weight:600;font-size:15px}details.fo>summary::-webkit-details-marker{display:none}details.fo>summary span{flex:1}details.fo>summary small{font-size:12.5px;font-weight:400;color:#5b6f71;text-align:right;max-width:55%}details.fo>summary small.r{color:' + RED + ';font-weight:700}details.fo>summary:after{content:"";width:8px;height:8px;border:solid #5b6f71;border-width:0 2px 2px 0;transform:rotate(45deg);margin:0 4px 4px 2px;flex:none}details.fo[open]>summary:after{transform:rotate(-135deg);margin-bottom:-4px}.fb>.sec{border-top:0;padding-top:0}.fb>.sec:only-child>h4:first-child{display:none}textarea.ps{font:inherit;font-size:15px;width:100%;min-height:110px;padding:9px;border:1px solid #CBD5E1;border-radius:10px;background:#fff;color:#14202E}.ck1{font-size:14px;padding:5px 0}.ck1:before{content:"\\2713";color:' + GREEN + ';font-weight:800;margin-right:8px}.ck1.no:before{content:"!";color:' + RED + '}' +
     'ul{margin:4px 0 0;padding-left:18px}li{margin:2px 0}.x{float:right;border:0;background:none;color:#fff;font-size:20px;min-height:0;padding:0 4px;margin:0}';
   function box() {
     if (host && host.isConnected) return R; host = document.createElement('div'); host.id = 'daftr-pnl';
@@ -747,9 +887,11 @@ function daftrPanel(T) {
     R = host.attachShadow ? host.attachShadow({ mode: 'open' }) : host;
     R.innerHTML = '<style>' + CSS + '</style><div class="' + (WIDE ? 'wide' : '') + '"><div class="w"><div class="bar" id="bar"></div><div class="sh" id="sh" hidden></div></div></div>';
     R.getElementById('bar').addEventListener('click', function (e) { if (e.target && e.target.closest && e.target.closest('button')) return; tog(); });
-    (document.body || document.documentElement).appendChild(host); place(); return R;
+    if (T.bar) host.style.display = 'none'; (document.body || document.documentElement).appendChild(host); place(); return R;
   }
-  function tog(v) { open = v == null ? !open : !!v; var s = R && R.getElementById('sh'); if (s) s.hidden = !open; var a = R && R.getElementById('arw'); if (a) a.textContent = open ? '▾' : '▴'; place(); }
+  /* 30.0.0 in the app the panel has one button, the app's own below the page: it says this line and opens the panel */
+  var BL = null; function tellBar() { if (!T.bar) return; var b = R && R.getElementById('bar'); if (!b) return; BL = BL || { t: PNAME, l: '' }; b.hidden = true; b.style.display = 'none'; host.style.display = open ? '' : 'none'; T.bar({ t: BL.t, l: BL.l, open: open }); }
+  function tog(v) { open = v == null ? !open : !!v; var s = R && R.getElementById('sh'); if (s) s.hidden = !open; var a = R && R.getElementById('arw'); if (a) a.textContent = open ? '▾' : '▴'; tellBar(); place(); }
   /* on a page wider than the phone (Revenue Plus), "fixed" is to the page, not the screen: the box follows what is on the screen */
   var PB = -1;
   function pad() {   // the page can scroll past the panel's bar, so it never hides Submit
@@ -765,7 +907,7 @@ function daftrPanel(T) {
   if (VV && !WIDE) { VV.addEventListener('resize', function () { requestAnimationFrame(place); }); VV.addEventListener('scroll', function () { requestAnimationFrame(place); }); }
   window.addEventListener('scroll', function () { if (!WIDE) requestAnimationFrame(place); }, true);
   window.addEventListener('resize', function () { requestAnimationFrame(place); });
-  function bar(title, line, chips) { box(); var b = R.getElementById('bar');
+  function bar(title, line, chips) { box(); var b = R.getElementById('bar'); BL = { t: String(title || ''), l: [line || ''].concat((chips || []).map(function (c) { return String(c).replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>'); })).filter(Boolean).join(' · ') }; setTimeout(tellBar, 0);
     b.innerHTML = '<div class="d">D</div><div class="bt"><b>' + esc(title) + '</b><span>' + esc(line || '') + '</span>' + (chips && chips.length ? '<div class="chips">' + chips.join('') + '</div>' : '') + '</div><div class="ar" id="arw">' + (open ? '▾' : '▴') + '</div>'; place(); }
   function sheet(html) { box(); var s = R.getElementById('sh'); s.innerHTML = html; place(); return s; }
   function on(sel, fn) { var L = R.querySelectorAll(sel); [].forEach.call(L, function (el) { el.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); fn(el, e); }); }); }
@@ -964,6 +1106,8 @@ function daftrPanel(T) {
    * that is shorter than Daftr's text is filled and marked amber with a note, never cut short. RCCMS and Revenue Plus
    * (ASP.NET) refuse a whole page when a box has "<" before a letter: a space goes in between. */
   function putIn(el, text) { if (!el) return false; text = String(text == null ? '' : text); if (PORTAL === 'rc' || PORTAL === 'rp') text = text.replace(/<(?=[A-Za-z!\/?])/g, '< ');
+    /* 30.0: the typed boxes of Revenue Plus take no mark but - , / (the portal refuses a full stop): dates keep their shape, sentences are joined by commas */
+    if (PORTAL === 'rp' && !/\[[^\]]*\]/.test(text) && typeof RPF46 === 'object') text = RPF46.safe(text.replace(/(\d)\.(\d\d)\.(\d)/g, '$1-$2-$3').replace(/(\d)\.(?=\d)/g, '$1 point ').replace(/[.;:]+(?=\s|$)/g, ','), 5000);
     var lim = el.maxLength > 0 && text.length > el.maxLength ? el.maxLength : 0; putIn2(el, text); if (lim) { mark(el, AMBER); note('a', 'Too long for this box: ' + text.length + ' characters, it takes ' + lim + '. Shorten it here before you Submit.'); } return true; }
   function putIn2(el, text) { setVal(el, text); mark(el, GREEN); try { el.scrollIntoView({ block: 'center' }); el.focus(); var i = text.indexOf('['), j = text.indexOf(']', i); if (i >= 0 && j > i) el.setSelectionRange(i, j + 1); } catch (e) {} return true; }
 
@@ -1063,35 +1207,76 @@ function daftrPanel(T) {
     if (!part) { sheet('<div class="n b">Your post has no part on this form in Daftr.</div>'); return; }
     /* flags */
     var fl = (F.flags || []).map(function (f) { return '<li><b>' + esc((F.flagw && F.flagw[f.kind]) || f.kind) + ':</b> ' + esc(f.text) + '</li>'; });
-    if (F.g99) fl.unshift('<li><b>' + (F.g99.shut ? 'Return is shut:' : 'Return:') + '</b> ' + esc(F.g99.t) + '</li>');
+    if (F.g99 && F.g99.shut) fl.unshift('<li><b>' + 'Return is shut:' + '</b> ' + esc(F.g99.t) + '</li>');
     if (LOCAL.long) fl.unshift('<li><b>Too long for the box:</b> ' + esc(LOCAL.long.split('|')[0]) + ' characters, the box takes ' + esc(LOCAL.long.split('|')[1]) + '. Shorten it before you Submit.</li>');
     if (LOCAL.cmis) fl.unshift('<li><b>Clause not as applied:</b> the remark says clause ' + esc(LOCAL.cmis.split('|')[0]) + ', the application says clause ' + esc(LOCAL.cmis.split('|')[1]) + '. Change the remark before you Submit.</li>');
     if (LOCAL.miss) fl.unshift('<li><b>Report not on this file:</b> the remark names the report of the ' + esc(LOCAL.miss.replace(/, ([^,]*)$/, ' and $1')) + ', but this file has no such stage on JanSugam. Change the remark before you Submit.</li>');
     if (LOCAL.copy) fl.unshift('<li><b>Remark copied:</b> this remark is the same as the ' + esc(short(LOCAL.copy)) + '\'s. Write what you checked yourself. If you Submit it as it is, Daftr flags it to the BCG and the Tehsildar.</li>');
-    if (fl.length) H.push('<div class="sec"><h4>Flags</h4><ul>' + fl.join('') + '</ul><div class="hi">Flags go to the Patwari, NT, BCG and the Tehsildar.</div></div>');
-    H.push(rrFaults()); if (part === 'nt' || part === 'da') H.push(rrDead());
-    if (s && s.mine === false && s.holder && part !== 'teh') H.push('<div class="n b">Daftr\'s last reading shows this file with ' + esc(s.holder) + '.</div>');
-    H.push(delayPart());
-    H.push(routePart());
-    H.push(pbPart());
-    if (rrOn()) H.push(rrPart());
-    if (part === 'teh') H.push(rrTeh());
-    if (part === 'ph' && !(rrOn() && !(F.cert && F.cert.made))) H.push(phPart());   // 29.13.0 the new sheet is the Patwari's report; the old one shows only where it was already made
-    if (part !== 'ph') H.push(figPart());
-    H.push(seenPart());
-    if (part === 'teh') H.push(scrPart());
-    H.push(decPart());
-    if (part !== 'ph' || (F.drafts || []).length) H.push(drPart());
-    if (F._rderr) H.push('<div class="n a">The remarks of the earlier stages could not be read now (' + esc(F._rderr) + '). The checks wait for the next opening.</div>');
-    else if (!D) H.push('<div class="hi">Reading the remarks of the earlier stages...</div>');
-    H.push('<div class="sec"><button id="mf">My files</button>' + (T.open ? '<button id="od">Open in Daftr</button>' : '') + '<button id="hd">Hide</button></div>');
+    layout(H, fl);
     var sh = sheet(H.join('')), top = sh.scrollTop; sh.scrollTop = top;
     on('#mf', function () { T.open ? T.open('pnl27', { tab: 'mine' }) : null; });
     on('#od', function () { T.open('c25f', { app: APP }); });
     on('#hd', function () { tog(false); });
-    wirePh(); wireDr(); wireDec(); wirePb(); wireRr(); wireRrTeh();
+    whWire(); wirePh(); wireDr(); wireDec(); wirePb(); wireRr(); wireRrTeh(); wireFo(); wirePs();
     if (!render.once && (fl.length || part === 'ph' || part === 'teh')) { render.once = 1; tog(true); }
   }
+  /* ===== 30.0, point 4 of the FREEZE of 1 Jan 2027: the short panel. On top one line that says how the file stands; then only what does
+   * not match; then the one thing to do now. All the rest is there, one tap each, and stays open while you work on the same file. ===== */
+  var FO = {}, FOA = '';
+  function fold(k, t, sm, h, red) { return h ? '<details class="fo" data-f="' + k + '"' + (FO[k] ? ' open' : '') + '><summary><span>' + esc(t) + '</span><small' + (red ? ' class="r"' : '') + '>' + esc(sm || '') + '</small></summary><div class="fb">' + h + '</div></details>' : ''; }
+  function wireFo() { [].forEach.call(R.querySelectorAll('details.fo'), function (d) { d.addEventListener('toggle', function () { FO[d.getAttribute('data-f')] = d.open; place(); if (d.open) try { d.scrollIntoView({ block: 'nearest' }); } catch (e) {} }); }); }
+  var vdt = function (ic, c, t, w) { return '<div class="vd" id="vd"><i class="' + c + '">' + ic + '</i><div><b>' + esc(t) + '</b>' + (w ? '<span>' + esc(w) + '</span>' : '') + '</div></div>'; };
+  /* the same certificate issued earlier to this person, what the BCG answered, and what is only worth knowing (points 15 to 17) */
+  function onePart() { var o = F.one, H = []; if (!o) return ''; if (o.i && !(F.flags || []).some(function (f) { return f.kind === 'dup'; })) H.push('<div class="n b" id="one1"><b>Issued earlier:</b> ' + esc(o.i.w) + ({ corr: '<br>The BCG says: a correction is needed.', diff: '<br>The BCG says: another person.' }[o.i.q] || '') + (o.i.qn ? ' ' + esc(o.i.qn) : '') + '</div>');
+    if (o.r) H.push('<div class="n b">' + esc(o.r) + '</div>'); if (o.n) H.push('<div class="n b">' + esc(o.n) + '</div>'); return H.join(''); }
+  function sugg(N, K) { if (F.me.part !== 'teh') return null; var has = function (L) { for (var i = 0; i < L.length; i++) for (var j = 0; j < OPTS.length; j++) if (OPTS[j].kind === L[i]) return j; return -1; }, i = -1;
+    if (rejRoute() || (F.ck && /reject/i.test(String((F.ck.why || [])[0] || '')) && F.ck.st === 'hold')) i = has(['rej']); else if (!N) i = has(['issue', 'rec', 'mark', 'up', 'putup']); else if (K.one) i = has(['back', 'ntv']); else if (K.det || K.vrb || K.sho || K.docs) i = has(['back', 'ntv', 'revert']); else i = has(['ntv', 'revert', 'back']);
+    if (!rejRoute() && marking() && has(['mark']) >= 0) i = has(['mark']); return i < 0 ? null : i; }
+  function layout(H, fl) { if (FOA !== APP + F.me.part) { FOA = APP + F.me.part; FO = { pb: F.me.part !== 'teh' && !(F.me.part === 'nt' && rrOn()), dec: F.me.part !== 'teh' && !rrOn() }; }
+    var part = F.me.part, teh = part === 'teh', D = F._rd, s = F.strip, K = {}, rf = F.rrf || (F.rr && F.rr.faults) || [], fig = part !== 'ph' ? figPart() : '', dead = part === 'nt' || part === 'da' ? rrDead() : '', one = onePart(), ask = LOCAL.dec && LOCAL.dec.ask, dec = decPart() && (F.g99 && !F.g99.shut ? '<div class="hi">' + esc(F.g99.t) + '</div>' : '') + decPart(), ck = F.ck || {};
+    (F.flags || []).forEach(function (f) { K[f.kind] = 1; }); if (K.dup) K.one = 1;
+    var fb = FIG.bad.filter(function (r) { return !(r.g[0] === 'inc' && K.inc) && !(/^(name|father)$/.test(r.g[0]) && K.name); }), fm = F.fam || {}, fc = part === 'ph' ? [] : fm.cf || [], n = fl.length + rf.length + fb.length + (dead ? 1 : 0) + (fc.length ? 1 : 0), why = '', hold = teh && /^(hold|flag)$/.test(ck.st || '') ? String((ck.why || []).join('; ')).replace(/^On hold:\s*/i, '') : '', mk = teh && !rejRoute() && marking();
+    H.push(!D && !F._rderr ? vdt('…', '', 'Reading the remarks of the earlier stages', why) : n ? vdt('!', 'r', n + (n === 1 ? ' thing' : ' things') + ' to look at', why) : hold ? vdt('!', 'a', ck.st === 'hold' ? (/^reject/i.test(hold) ? 'You chose Reject' : 'On hold') : 'Look at it before you issue', /^reject/i.test(hold) ? why : hold + '. ' + why)
+      : F._rderr ? vdt('!', 'a', 'Not checked fully', 'The earlier remarks could not be read now. ' + why) : teh && rejRoute() ? vdt('!', 'a', 'Rejection recommended by the Naib Tehsildar', why) : mk ? vdt('i', '', 'A new file, to be marked on', why) : vdt('✓', 'g', 'Nothing is wrong', FIG.n ? 'No flag, and the figures agree in the form and the reports.' : 'No flag on this file.'));
+    if (F._rderr) H.push('<div class="n a">The remarks of the earlier stages could not be read now (' + esc(F._rderr) + '). The checks wait for the next opening.</div>');
+    /* what does not match */
+    H.push(one); if (fl.length) H.push('<div class="sec"><h4>Flags</h4><ul>' + fl.join('') + '</ul></div>'); H.push(rrFaults()); H.push(dead);
+    if (FIG.bad.length) H.push('<div class="sec" id="fg1"><h4>Does not match</h4><table class="sx">' + FIG.bad.slice(0, 5).map(function (r) { return '<tr><th>' + esc(r.g[1]) + '</th><td>' + r.V.map(function (v, i) { return v ? esc(FIG.cols[i].h) + ': <b>' + esc(figShow(r.g[0], v)) + '</b>' : ''; }).filter(Boolean).join('<br>') + '</td></tr>'; }).join('') + '</table></div>');
+    if (fc.length) H.push('<div class="sec" id="fam1"><h4>Two reports on this family disagree</h4><ul>' + fc.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul></div>');
+    if (s && s.mine === false && s.holder && !teh) H.push('<div class="n b">Daftr\'s last reading shows this file with ' + esc(s.holder) + '.</div>');
+    /* the one thing to do now */
+    var old = part === 'ph' && !(rrOn() && !(F.cert && F.cert.made));   // 29.13.0 the new sheet is the Patwari's report; the old one shows only where it was already made
+    var soft = rf.every(function (f) { return /day limit/i.test(f.w || ''); });   // a delay alone is for the Saturday review, not a reason to send the file round again
+    if (ask) H.push(dec); else if (teh && rf.length && !rejRoute() && !soft) H.push('<div class="sec"><button class="s big" id="rrret">Return for proper reports</button><button class="big" id="rrasis">Decide as it is</button><div class="hi">Daftr writes the return note naming each fault. You choose whom it goes to and press Submit.</div></div>');
+    else if (teh && (D || F._rderr)) { var i = sugg(soft ? n - rf.length : n, K), o = i == null ? null : OPTS[i], d = o && !RSN[o.kind] ? (F.drafts || []).filter(function (x) { return x.kind === o.kind; })[0] : null; if (o) H.push('<div class="sec">' + (d ? '<div class="rm1">' + esc(fillDraft(d.text, F)) + '</div>' : '') + '<button class="s big" id="sg1" data-dc="' + i + '">' + esc(o.label) + (RSN[o.kind] ? ' …' : '') + '</button><div class="hi">' + (RSN[o.kind] ? 'Daftr asks the reasons, ticks it on the form and writes the remark.' : 'Daftr ticks it on the form and writes the remark.') + ' You check, then press Submit yourself.</div>' + (rf.length ? '<button class="dc" id="rrret">Return for proper reports</button>' : '') + '</div>'); else FO.dec = true; }
+    if (part === 'da') H.push(fold('pb', 'Documents and checks', pbSm(), pbPart())); if (rrOn()) H.push(rrPart()); if (old) H.push(phPart());
+    /* the rest, one tap each */
+    var ov = (s0().caused || []).filter(function (c) { return c.over > 0; }), rm = D ? (D.rmk || []).filter(function (x) { return x.text; }) : [], who = rm.map(function (x) { return short(x.stage); }).filter(function (x, i, A) { return A.indexOf(x) === i; });
+    H.push(fold('rep', 'Reports and remarks', D ? (who.length ? who.slice(0, 3).join(', ') : 'None yet') : '', rrTeh() + (D ? seenPart() : ''), 0)); if (part !== 'da') H.push(fold('pb', part === 'ph' ? 'What to verify' : 'Documents and checks', teh ? '' : pbSm(), pbPart()));
+    if ((fm.L || []).length) H.push(fold('fam', 'Reported earlier on this family', fm.L.length + (fm.L.length === 1 ? ' line' : ' lines'), '<ul>' + fm.L.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>'));
+    H.push(fold('fig', 'Side by side', FIG.bad.length ? FIG.bad.length + ' of ' + FIG.n + ' differ' : 'All ' + FIG.n + ' agree', fig, FIG.bad.length)); H.push(fold('day', 'Route and days', ov.length ? (ov[0].name || ov[0].who) + ': ' + ov[0].over + ' over' : '', delayPart() + routePart() + (teh ? scrPart() : ''), ov.length));
+    if (!ask) H.push(fold('dec', teh ? 'Other decisions' : 'Your decision', OPTS.length ? OPTS.length + ' on this form' : '', dec)); if (part !== 'ph' || (F.drafts || []).length) H.push(fold('dr', 'Ready remarks', drafts().length ? String(drafts().length) : 'None', drPart()));
+    H.push(fold('wh', 'Whole file in one PDF', 'To share or save', whBtn())); H.push(fold('ps', 'Bring back a decision', 'Paste a remark', psPart()));
+    H.push('<div class="sec"><button id="mf">My files</button>' + (T.open ? '<button id="od">Open in Daftr</button>' : '') + '<button id="hd">Hide</button></div>'); }
+  function pbSm() { var S = pbNow(), L = (S && S.items) || []; return L.length ? L.filter(function (x) { return x.on; }).length + ' of ' + L.length + ' ticked' : ''; }
+
+  /* a remark decided outside (in Claude, on a call) brought back: checked against this box, this file and the calendar, then filled */
+  var PST = { app: '', t: '', on: 0 };
+  function dtIn(t) { var out = []; String(t).replace(/\b(\d{1,2})[-\/.](\d{1,2})[-\/.](20\d\d)\b/g, function (m, d, mo, y) { var x = y + '-' + ('0' + mo).slice(-2) + '-' + ('0' + d).slice(-2); if (!isNaN(Date.parse(x))) out.push({ m: m, d: x }); return m; }); return out; }
+  function psChk(t, el) { var L = [], n = t.length, lim = el && el.maxLength > 0 ? el.maxLength : PORTAL === 'rp' ? 150 : PORTAL === 'aas' ? 900 : 0, td = RRT(), fut = dtIn(t).filter(function (x) { return /\b(by|before|on or before|till|upto|up to|within)\s*$/i.test(t.slice(0, t.indexOf(x.m))); });
+    L.push([!lim || n <= lim, lim ? (n <= lim ? 'Fits the box: ' + n + ' of ' + lim + ' letters' : 'Too long: ' + n + ' letters, the box takes ' + lim) : n + ' letters']);
+    if (PORTAL === 'rp') { var bad = (t.match(/[^A-Za-z0-9 ,\/\-\s]/g) || []).filter(function (x, i, A) { return A.indexOf(x) === i; }); L.push([!bad.length, bad.length ? 'The portal refuses these signs: ' + bad.join(' ') + '. Daftr takes them out' : 'No sign that the portal refuses']); } else if (PORTAL === 'aas') L.push([!/["'\\]/.test(t), /["'\\]/.test(t) ? 'Quotes stop Auto Appeals. Daftr changes them' : 'No quotes that the portal refuses']);
+    fut.slice(0, 3).forEach(function (x) { var sun = new Date(x.d + 'T00:00:00Z').getUTCDay() === 0, hol = (F && F.hol || []).indexOf(x.d) >= 0, past = x.d < td; L.push([!sun && !hol && !past, x.m + (past ? ' is over already' : sun ? ' is a Sunday' : hol ? ' is a holiday' : ' is a working day')]); });
+    if (F && F.g99 && /return|resubmit|applicant to/i.test(t)) L.push([!F.g99.shut, F.g99.t]); if (PORTAL === 'js') { var c = clMiss(t), m = missRep(t); if (c) L.push([false, 'It says clause ' + c.split('|')[0] + ', the application says ' + c.split('|')[1]]); if (m.length) L.push([false, 'It names the report of the ' + m.join(' and ') + ', which is not on this file']); } return L; }
+  function psPart() { if (PST.app !== APP) PST = { app: APP, t: '', on: 0 }; var el = null; try { el = remarkBox(F && F.me ? F.me.part : 'teh'); } catch (e) {} var T0 = PST.on ? PST.t : '', H = ['<div class="sec"><textarea class="ps" id="pst" placeholder="Paste the remark here. Yahan paste karein.">' + esc(PST.t) + '</textarea>'];
+    if (!T0) H.push('<button class="p" id="psc">Check it</button>'); else { H.push(psChk(T0, el).map(function (x) { return '<div class="ck1' + (x[0] ? '' : ' no') + '">' + esc(x[1]) + '</div>'; }).join('')); var A = PORTAL === 'js' && KIND === 'form' ? OPTS.map(function (o, i) { return [o.label, i]; }) : PORTAL === 'rp' && V46 && V46.fard && V46.part === 'teh' && PID('btnProcessApplication') ? [['Back to the Patwari', 'pat'], ['Approve', 'ok'], ['Reject', 'rej']] : [];
+      if (A.length) H.push('<div class="hi" style="margin-top:8px">Put it with:</div>' + A.map(function (a) { return '<button class="dc" data-ps="' + a[1] + '">' + esc(a[0]) + '</button>'; }).join('')); H.push('<button class="dc' + (A.length ? '' : ' s') + '" id="psb">Only put it in the box</button><button id="psc">Check again</button>'); }
+    return H.join('') + '</div>'; }
+  function psTxt() { var t = PST.t.trim(); return PORTAL === 'rp' && typeof RPF46 === 'object' ? RPF46.safe(t.replace(/\.(?=\s|$)/g, ','), 600) : PORTAL === 'aas' ? aasSafe(t) : t; }
+  function wirePs() { var a = R.getElementById('pst'); if (!a) return; a.addEventListener('input', function () { PST.t = a.value; PST.on = 0; });
+    on('#psc', function () { PST.t = String(R.getElementById('pst').value || ''); if (!PST.t.trim()) return; PST.on = 1; FO.ps = true; psDraw(); }); on('#psb', function () { var el = remarkBox(F && F.me ? F.me.part : 'teh'); if (!el) return note('a', 'No remark box found on this page.'); putIn(el, psTxt()); keepFill(null); tog(false); bar('Your remark is in the box', 'Read it, then press the button of the portal yourself.', [chip('Not submitted yet', 'a')]); });
+    on('[data-ps]', function (b) { var k = b.getAttribute('data-ps'); if (PORTAL === 'rp') return rpDo({ k: k, text: psTxt() }); var o = OPTS[Number(k)]; if (o) busy(b, 'Filling', function () { return decide(o, PST.t.trim()); }); }); }
+  function psDraw() { var d = R.querySelector('details[data-f="ps"] .fb'); if (!d) return; d.innerHTML = psPart(); wirePs(); place(); }
   var short = function (s) { return /patwari/i.test(s) ? 'Patwari' : /girdawar/i.test(s) ? 'Girdawar' : /naib/i.test(s) ? 'NT' : /dealing|bcg/i.test(s) ? 'BCG' : /tehsildar|issuing/i.test(s) ? 'Tehsildar' : 'earlier stage'; };
 
   /* the Patwari (board 17): the Daftr report fills all six boxes */
@@ -1255,14 +1440,13 @@ function daftrPanel(T) {
     var H = ['<div class="sec" id="rrteh"><h4>Reports on this file</h4>'];
     st.forEach(function (s) { var fl = L.filter(function (f) { return f.post === s.post && (!f.at || !s.p || f.at === s.p); }), need = (R0.need || {})[s.post] === 'pdf';
       H.push('<div class="rk"><b>' + esc(W[s.post] || s.post) + '</b> <span>' + esc(s.p ? rrDmy(s.p) : '') + (need ? (s.pdf === '1' ? ' · signed PDF attached' : s.pdf === '0' ? ' · no PDF' : '') : '') + '</span>' + (s.text ? '<p>' + esc(clip(s.text, 300)) + '</p>' : '<p class="nil">' + (s.read ? 'No remark.' : 'Not read yet.') + '</p>') + (fl.length ? '<div class="n r">' + fl.map(function (f) { return esc(rrFt(f)); }).join('<br>') + '</div>' : '') + '</div>'); });
-    if (L.length) H.push('<button class="s" id="rrret">Return for proper reports</button><button id="rrasis">Decide as it is</button><div class="hi">Daftr writes the return note naming each fault. You choose whom it goes to and press Submit on JanSugam. Either way, the faults go to Saturday\'s review.</div>');
     H.push('</div>'); return H.join(''); }
   function rrRetText() { var L = F.rrf || (F.rr && F.rr.faults) || [], W = { ph: 'Patwari', gq: 'Girdawar', nt: 'Naib Tehsildar', da: 'BCG' }, n = 0;
     return 'Returned for proper reports. ' + L.slice(0, 8).map(function (f) { return (++n) + '. ' + (W[f.post] || 'Report') + ': ' + String(f.text).replace(/[.]+$/, '') + '.'; }).join(' ') + ' Report afresh with your own finding, its source, and the reason for any delay, as directed in the office order.'; }
   function wireRrTeh() { on('#rrret', function (b) { var o = null; try { o = pbOpt(function (x, l, tl) { return /back|return|revert|dealing|naib|patwari/i.test(l + ' ' + tl) && !/citizen|applicant|edit|issue|approv|reject/i.test(l + ' ' + tl); }); } catch (e) {}
       if (o) return busy(b, 'Filling', async function () { await decide(o, rrRetText()); });
       var bx = remarkBox('teh'); if (bx) putIn(bx, rrRetText()); else note('a', 'No remark box found on this form.'); note('a', 'Choose on the form whom it goes back to.'); });
-    on('#rrasis', function () { var el = R.getElementById('rrteh'); if (el) el.querySelectorAll('.n.r').forEach(function (x) { x.style.display = 'none'; }); }); }
+    on('#rrasis', function () { FO.dec = true; render(); var d = R.querySelector('details[data-f="dec"]'); if (d) try { d.scrollIntoView({ block: 'start' }); } catch (e) {} }); }
   /* the unused "PH" login on the NT's form: marked, with the halqa's own login named (his 17 Dec answer: PH Dhandal) */
   function rrDead() { var R0 = F && F.rr, d = R0 && R0.dead; if (!d || !(d.logins || []).length) return ''; var bad = [], N = d.logins.map(norm);
     [].forEach.call(document.querySelectorAll('input[type=radio][data-type=user],input[type=radio][name*=user i]'), function (r) { var l = lab(r) || r.value || ''; if (N.indexOf(norm(String(l).replace(/\s*designation\s*:.*$/i, ''))) >= 0) { bad.push(r); mark(r.closest('label') || r, RED); } });
@@ -1281,15 +1465,16 @@ function daftrPanel(T) {
   function figKey(k, v) { v = String(v == null ? '' : v); if (k === 'inc' || k === 'res') { var n = digits(v); return n == null ? '' : String(n); } if (k === 'dob') return v.replace(/\D/g, '');
     if (k === 'land') { var m = v.match(/([\d.]+)\s*kanal(?:\s*([\d.]+)\s*marla)?/i), mm = v.match(/([\d.]+)\s*marla/i); return m ? String(Number(m[1]) * 20 + Number(m[2] || 0)) : mm ? String(Number(mm[1])) : norm(v); } return k === 'say' ? v : norm(v); }
   function figShow(k, v) { return k === 'inc' && digits(v) != null ? inr(digits(v)) : String(v); }
-  function figPart() { var D = F._rd; if (!D) return ''; var cols = [];
+  var FIG = { bad: [], n: 0, k: {} };
+  function figPart() { FIG = { bad: [], n: 0, k: {} }; var D = F._rd; if (!D) return ''; var cols = [];
     if (D.app && Object.keys(D.app).some(function (k) { return D.app[k] && FIGS.some(function (g) { return g[0] === k; }); })) cols.push({ h: 'Application', f: D.app });
     var seen = {}; (D.rmk || []).forEach(function (x) { var h = COLN(x.stage), f = x.fig || {}; if (!Object.keys(f).length) return; if (seen[h] != null) cols[seen[h]] = { h: h, f: f }; else { seen[h] = cols.length; cols.push({ h: h, f: f }); } });
     if (F.me.part === 'da' || F.me.part === 'teh') { var cf = certFigs(); if (Object.keys(cf).length) cols.push({ h: 'Certificate now', f: cf }); }
     var rows = FIGS.map(function (g) { var V = cols.map(function (c) { return c.f[g[0]] || ''; }), n = V.filter(Boolean).length; return { g: g, V: V, n: n }; }).filter(function (r) { return r.n >= 2 || (r.g[0] === 'say' && r.n >= 1); });
     if (!rows.length || cols.length < 2) return '';
-    var bad = 0, body = rows.map(function (r) { var K = r.V.map(function (v) { return v ? figKey(r.g[0], v) : ''; }), cnt = {}; K.forEach(function (k) { if (k) cnt[k] = (cnt[k] || 0) + 1; });
+    var bad = 0, body = rows.map(function (r) { var b0 = bad, K = r.V.map(function (v) { return v ? figKey(r.g[0], v) : ''; }), cnt = {}; K.forEach(function (k) { if (k) cnt[k] = (cnt[k] || 0) + 1; });
       var top = Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a]; }), tie = top.length > 1 && cnt[top[0]] === cnt[top[1]];
-      return '<tr><th>' + esc(r.g[1]) + '</th>' + r.V.map(function (v, i) { var red = v && top.length > 1 && (tie || K[i] !== top[0]); if (red) bad++; return '<td' + (red ? ' class="bad"' : '') + '>' + (v ? esc(figShow(r.g[0], v)) : '<span class="nil">-</span>') + '</td>'; }).join('') + '</tr>'; }).join('');
+      return '<tr><th>' + esc(r.g[1]) + '</th>' + r.V.map(function (v, i) { var red = v && top.length > 1 && (tie || K[i] !== top[0]); if (red) bad++; return '<td' + (red ? ' class="bad"' : '') + '>' + (v ? esc(figShow(r.g[0], v)) : '<span class="nil">-</span>') + '</td>'; }).join('') + '</tr>' + (bad > b0 ? (FIG.bad.push(r), FIG.k[r.g[0]] = 1, '') : ''); }).join(''); FIG.n = rows.length; FIG.cols = cols;
     return '<div class="sec"><h4>Side by side</h4><div class="tw"><table class="sx"><tr><th></th>' + cols.map(function (c) { return '<th>' + esc(c.h) + '</th>'; }).join('') + '</tr>' + body + '</table></div>' +
       (bad ? '<div class="n r">Red: differs from the others. See that the remarks say why, or correct it before you ' + (F.me.part === 'teh' ? 'issue' : 'forward') + '.</div>' : '<div class="n g">The figures agree across the application, the reports' + (F.me.part === 'da' || F.me.part === 'teh' ? ' and the certificate' : '') + '.</div>') +
       '<div class="hi">Figures are read from the forms and the remark texts. Daftr changes nothing on the form.</div></div>'; }
@@ -1798,14 +1983,43 @@ function daftrPanel(T) {
       var key = k + n; if (seen[key]) return; seen[key] = 1; F2.push({ k: k.slice(0, 12), n: n.slice(0, 80), l: String(lb || '').slice(0, 80), t: el.tagName === 'SELECT' ? 'select' : el.type || '' }); });
     if (F2.length < 2) return; var sig = path + '|' + F2.map(function (f) { return f.n; }).join(','); if (SS.get('daftrFm:' + sig)) return; SS.set('daftrFm:' + sig, 1);
     T.srv('fmap', { portal: PORTAL, path: path, title: document.title, fields: F2 }).catch(function () {}); }
+  /* 30.0, point 32: a file on Revenue Plus. Who holds it, what does not agree in it, and the decision made in Daftr put in the portal's own
+   * boxes. A fard's return has no box for words: a reason from the menu and ticks; the portal loads a part of the page again after each, so
+   * Daftr goes step by step and looks each time at what stands there. It never presses Send Back, Submit or Process. */
+  var V46 = null, PID = function (k) { return document.querySelector('[id$="_' + k + '"]'); }, HOLD = { mark: 'New, not sent on yet', app: 'With the applicant', ph: 'With the Patwari', gq: 'With the Girdawar', nt: 'With the Naib Tehsildar', teh: 'Reports are in, with the Tehsildar' };
+  function rpDo(w) { SS.set('daftrFr46', Object.assign({ app: APP, t: Date.now(), n: 0 }, w)); tog(false); rpStep(); }
+  var rpT = 0; function rpStep() { clearTimeout(rpT); var w = SS.get('daftrFr46'); if (!w || w.app !== appOnPage() || Date.now() - w.t > 90000) { SS.del('daftrFr46'); return; } var K = RPF46, again = function (ms) { SS.set('daftrFr46', w); rpT = setTimeout(rpStep, ms || 1300); }, end = function (k, t) { SS.del('daftrFr46'); note(k, t); if (k === 'g') { tog(false); bar(k === 'g' ? 'Ready' : APP, t); } };
+    if (++w.n > 30) return end('a', 'The portal did not take it all. Check the boxes yourself.');
+    if (w.k === 'ret') { var d = PID('ddlRevertRemarks'); if (!d) return end('a', 'This page has no Send Back to User. Open the file from your pending list.'); if (d.value !== w.why) { if (w.tr > 4) return end('a', 'Choose the reason yourself: the portal did not take it.'); w.tr = (w.tr || 0) + 1; bar('Daftr is setting the return', 'Reason'); setVal(d, w.why); return again(1800); }
+      var box46 = [].slice.call(document.querySelectorAll('input[type=checkbox][id*="chkDeficiencies"]')), want = (w.tick || []).map(function (t) { return (K.TICK.filter(function (x) { return x[0] === t; })[0] || [])[1]; }), N = function (x) { return String(x || '').toLowerCase().replace(/[^a-z]/g, ''); }, off = w.why === '13' && box46.length ? box46.filter(function (c) { var l = document.querySelector('label[for="' + c.id + '"]'), on1 = want.some(function (x) { return N(x) === N(txt(l)); }); return c.checked !== on1; })[0] : null;
+      if (w.why === '13' && !box46.length) return again(900); if (off) { if ((w.ck = (w.ck || 0) + 1) > 14) return end('a', 'Tick the boxes yourself: the portal did not take them.'); bar('Daftr is setting the return', 'Tick marks'); off.click(); return again(1800); }
+      var rb = PID('txtRevertBackRemarks'); if (rb && !rb.disabled && !rb.readOnly && w.text && rb.value !== w.text) { setVal(rb, w.text); mark(rb, GREEN); } mark(d, GREEN); mark(PID('btnRevertBack'), SAFF); try { PID('btnRevertBack').scrollIntoView({ block: 'center' }); } catch (e) {} return end('g', 'The return is set. Look at it, then press Send Back to User yourself.'); }
+    if (w.k === 'pat') { var m = PID('txtMemberRemarks'); if (!m) return end('a', 'This page has no box for remarks. Open the file from your pending list.'); setVal(m, w.text); mark(m, GREEN); mark(PID('btnSendtoPt'), SAFF); try { m.scrollIntoView({ block: 'center' }); } catch (e) {} return end('g', 'The remark is in the box. Press Send Back to Patwari yourself.'); }
+    var rd = PID('rblActionType_' + (w.k === 'rej' ? 1 : 0)), fr = PID('txtTehsildarFinalRemarks'); if (!rd && !fr) return end('a', 'This page has no final action. Open the file from your pending list.'); if (rd && !rd.checked) { if (w.tr > 4) return end('a', 'Choose ' + (w.k === 'rej' ? 'Reject' : 'Approve') + ' yourself: the portal did not take it.'); w.tr = (w.tr || 0) + 1; bar('Daftr is setting your decision', w.k === 'rej' ? 'Reject' : 'Approve'); rd.click(); return again(1800); }
+    if (!fr) return again(900); setVal(fr, w.text); mark(fr, GREEN); mark(PID('btnProcessApplication'), SAFF); try { fr.scrollIntoView({ block: 'center' }); } catch (e) {} end('g', (w.k === 'rej' ? 'Reject' : 'Approve') + ' and the remark are set. Read it, then press the button yourself.'); }
+  function rpTeh() { var C = V46.C.filter(function (c) { return c.r; }), con = C.some(function (c) { return c.k === 'con'; }), bef = V46.rets.some(function (r) { return r.con; }), ph = C.filter(function (c) { return c.w === 'ph' && c.k !== 'con'; }).map(function (c) { return c.r; }), ap = C.filter(function (c) { return c.w === 'app' && c.k !== 'con'; }).map(function (c) { return c.r; }), last = V46.rets.slice(-1)[0], A = [];
+    if (con && !bef && V46.g.n < V46.g.max) A.push(['ret', 'Return: consent of co-sharers missing', { why: '13', tick: ['con'] }]); if (con && bef) A.push(['rej', 'Reject: consent still missing', { text: RPF46.teh('rej', { con: 1, ret: last.d }) }]); if (ph.length) A.push(['pat', 'Back to the Patwari: ' + ph.length + (ph.length > 1 ? ' corrections' : ' correction'), { text: RPF46.teh('pat', { pts: ph }) }]); if (!con && ap.length) A.push(['rej', 'Reject, with the reason', { text: RPF46.teh('rej', { pts: ap, ret: last && last.d }) }]); if (!con && !ph.length && !ap.length) A.push(['ok', 'Approve', { text: RPF46.teh('ok') }]); return A; }
+  function rpSee() { if (!V46) return ''; var H = '', n = V46.rets.length, C = V46.C, B = C.filter(function (c) { return c.b; }).length, tl = [HOLD[V46.at] || '', n ? 'Returned ' + (n === 1 ? 'once' : n + ' times') + ', last on ' + RPF46.D(V46.rets[n - 1].d) : V46.at === 'teh' ? 'Never returned' : '', V46.due ? 'Last date ' + RPF46.D(V46.due) : ''].filter(Boolean).join('. '), li = function (c) { return '<li><b>' + esc(c.t) + '</b>' + (c.s ? '<br>' + esc(c.s) : '') + '</li>'; };
+    H += B ? vdt('!', 'r', B + ' to be corrected', tl) : C.length ? vdt('!', 'a', C.length + (C.length > 1 ? ' things' : ' thing') + ' to know', tl) : V46.fard && V46.at !== 'ph' && V46.at !== 'mark' ? vdt('✓', 'g', 'Nothing found that does not agree', tl) : tl ? vdt('i', '', HOLD[V46.at] || 'Revenue Plus file', tl) : '';
+    if (C.length) H += '<div class="sec"><ul>' + C.slice(0, 4).map(li).join('') + '</ul>' + (C.length > 4 ? '<div id="c46" hidden><ul>' + C.slice(4).map(li).join('') + '</ul></div><button id="m46">' + (C.length - 4) + ' more</button>' : '') + '</div>';
+    var me = V46.mine, d = (me && me.d) || {}; if (me && (me.t || d.k === 'ret')) H += '<div class="sec"><h4>Made ready in Daftr</h4><div class="rm1">' + esc(me.t || 'Return: ' + ((RPF46.WHY.filter(function (x) { return x[0] === d.why; })[0] || [])[1] || '')) + '</div><button class="s big" id="f46">Put it on this page</button></div>';
+    else if (V46.part === 'teh' && V46.fard && PID('btnProcessApplication')) H += '<div class="sec"><h4>Your decision</h4>' + rpTeh().map(function (a, i) { return (a[2].text && !i ? '<div class="rm1">' + esc(a[2].text) + '</div>' : '') + '<button class="' + (i ? 'dc' : 's big') + '" data-d46="' + i + '">' + esc(a[1]) + '</button>'; }).join('') + '<button class="dc" id="w46">Decide in Daftr, in your own words</button><div class="hi">Daftr only fills. You press the button of the portal.</div></div>';
+    else if (V46.part) H += '<div class="sec"><button class="s big" id="w46">' + (V46.part === 'teh' ? 'Decide in Daftr' : 'Write the remark in Daftr') + '</button></div>'; return H; }
+  function rpWire() { on('#m46', function (b) { R.getElementById('c46').hidden = false; b.remove(); place(); }); on('#w46', function () { if (T.open) T.open('rw46', { app: APP }); }); on('[data-d46]', function (b) { var a = rpTeh()[Number(b.getAttribute('data-d46'))]; rpDo(Object.assign({ k: a[0] }, a[2])); });
+    on('#f46', function () { var me = V46.mine, d = me.d || {}; if (V46.part === 'teh') return rpDo({ k: d.k, why: d.why, tick: d.tick, text: me.t }); var el = remarkBox(V46.part); if (!el) return note('a', 'No remark box found on this page.'); setVal(el, me.t); mark(el, GREEN); tog(false); bar('Ready', 'Your remark is in the box. Read it, then press Submit yourself.'); }); }
+  /* ---- the whole file in one PDF, on both portals ---- */
+  var whBtn = function () { return typeof window.__daftrWhole === 'function' && T.open && APP ? '<div class="sec"><h4>Whole file in one PDF</h4><button id="wh1">To share: without Aadhaar and bank papers</button><button id="wh2">Everything</button></div>' : ''; };
+  function whWire() { var run = function (all) { return function (b) { busy(b, 'Gathering', async function () { var sum = null, pages = []; try { sum = await T.srv('whole', { portal: PORTAL, app_no: APP }); } catch (e) { sum = { t: txt(document.querySelector('h1,h2,h3')) || PNAME, rows: [], way: [], look: [e.message] }; }
+        if (PORTAL === 'js') { var src = histSrc(); if (!src) throw new Error('Open the application itself, then tap it again.'); bar(APP, 'Opening the application'); var h = await history(src); if (h.cit) pages.push({ who: '', html: await post(h.cit.u, h.cit.p) }); for (var i = 0; i < h.hist.length && i < 14; i++) { var x = h.hist[i]; if (!x.go || !x.p) continue; bar(APP, 'Stage ' + (i + 1) + ' of ' + h.hist.length); try { pages.push({ who: short(x.t), html: await post(x.go.u, x.go.p) }); } catch (e) {} } }
+        var r = await window.__daftrWhole({ portal: PORTAL, app: APP, all: all, sum: sum, pages: pages, tok: PORTAL === 'js' ? tok() : '', say: function (t) { bar(APP, t); }, open: function (a) { return T.open('paper29', a); } }); drawBar(); note(r.n ? 'g' : 'a', r.n + (r.n === 1 ? ' document' : ' documents') + ' given to Daftr.' + (r.no.length ? ' Not joined: ' + r.no.map(function (z) { return z[0]; }).join(', ') + '.' : '')); }); }; }; on('#wh1', run(0)); on('#wh2', run(1)); }
   async function rpForm(fard) {
     APP = appOnPage(); fmap(); if (!APP) { bar('Daftr on Revenue Plus', 'Open an application to see its strip.'); return; } LS.set('daftrLast', { app: APP, t: Date.now(), p: PORTAL });
-    try { F = await T.srv('file', { portal: 'rp', app_no: APP, task: document.title, log: 1 }); } catch (e) { bar(APP, e.message); return; }
-    drawBar(); var H = [];
-    if (fard && typeof window.__daftrFillRP === 'function') H.push('<div class="sec"><h4>Numbers from the Fard</h4><div class="hi">Khewat, khata and khasra, copied from the application, never typed again. Fard ke number apne aap.</div><button class="s" id="fd">Copy the numbers</button></div>');
-    H.push(rpPbPart()); H.push(drPart()); H.push('<div class="sec"><button id="mf">My files</button>' + (T.open ? '<button id="od">Open in Daftr</button>' : '') + '<button id="hd">Hide</button></div>'); sheet(H.join('')); wireRp(); on('#od', function () { T.open('c25f', { app: APP }); });
+    try { F = await T.srv('file', { portal: 'rp', app_no: APP, task: document.title, log: 1 }); } catch (e) { bar(APP, e.message); return; } V46 = null; FO = { pb: 1, fd: !!fard }; drawBar(); var H = [];
+    if (typeof RPF46 === 'object') { try { V46 = await T.srv('rpsee', { app_no: APP, page: RPF46.read(document) }); } catch (e) { H.push('<div class="n a">' + esc(e.message) + '</div>'); } } H.push(rpSee());
+    if (fard && typeof window.__daftrFillRP === 'function') H.push(fold('fd', 'Numbers from the Fard', 'Copied, not typed', '<div class="sec"><div class="hi">Khewat, khata and khasra, copied from the application, never typed again. Fard ke number apne aap.</div><button class="s" id="fd">Copy the numbers</button></div>'));
+    if (!V46 || !V46.fard) { H.push(fold('pb', 'What to check', '', rpPbPart())); H.push(fold('dr', 'Ready remarks', drafts().length ? String(drafts().length) : 'None', drPart())); } H.push(fold('wh', 'Whole file in one PDF', 'To share or save', whBtn())); H.push(fold('ps', 'Bring back a decision', 'Paste a remark', psPart())); H.push('<div class="sec"><button id="mf">My files</button>' + (T.open ? '<button id="od">Open in Daftr</button>' : '') + '<button id="hd">Hide</button></div>'); sheet(H.join('')); wireRp(); rpWire(); whWire(); wireFo(); wirePs(); if (V46) { bar((F.strip && F.strip.svc_name || V46.kind || 'File') + ' · ' + APP.slice(-6), HOLD[V46.at] || stripLine(F.strip), V46.C.some(function (c) { return c.b; }) ? [chip(V46.C.filter(function (c) { return c.b; }).length + ' to correct', 'r')] : V46.mine ? [chip('Ready', 'g')] : []); } on('#od', function () { T.open('c25f', { app: APP }); });
     on('#fd', function () { if (typeof window.__daftrFillRP !== 'function') return note('a', 'Update the Daftr app.'); var r = window.__daftrFillRP(); note(r.ok ? 'g' : 'a', r.ok ? r.did.join('. ') + '.' + (r.you.length ? ' Yours to choose: ' + r.you.join(', ') + '.' : '') : r.why); });
-    on('#mf', function () { T.open && T.open('pnl27', { tab: 'mine' }); }); on('#hd', function () { tog(false); }); wireDr();
+    on('#mf', function () { T.open && T.open('pnl27', { tab: 'mine' }); }); on('#hd', function () { tog(false); }); wireDr(); if (SS.get('daftrFr46')) rpStep();
   }
   /* 29.5 the reply goes only into the form of its own appeal. On 19 Dec 2026 two approved replies went to other appeals:
    * the page showed several appeal nos. and the first draft found was offered. Now the appeal is the one named by the
@@ -2088,7 +2302,7 @@ function daftrPanel(T) {
   }
   var go = function () { setTimeout(function () { boot().catch(function (e) { try { console.warn('Daftr panel: ' + (e && e.message)); } catch (x) {} }); }, 400); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
-  window.__daftrPanelToggle = function () { box(); if (host) host.style.display = ''; tog(); };
+  window.__daftrPanelToggle = function () { box(); if (host && !T.bar) host.style.display = ''; tog(); };
   window.__daftrPanelNext = function (app) { if (PORTAL === 'aas') { if (app) SS.set('daftrNext', { app: String(app), t: Date.now() }); aasGo().catch(function () {}); return true; }   // 29.12.0 the appeal opened from Daftr
     if (app) SS.set('daftrNext', { app: String(app), t: Date.now() }); if (PORTAL === 'js' && KIND === 'form' && app && app !== APP && APP) { other30(String(app)); return true; }
     if (PORTAL === 'js' && KIND === 'form' && app && app === APP && F) { SS.del('daftrNext'); T.srv('file', { portal: 'js', app_no: APP }).then(function (q) { if (q && q.z30) { F.z30 = q.z30; return ready30(); } }).catch(function () {}); return true; }   // the remark was changed in Daftr
@@ -2179,13 +2393,16 @@ function daftrMap(T) {
     R = host.attachShadow ? host.attachShadow({ mode: 'open' }) : host;
     /* 27.1.8 a small pill on the right edge (his photo 20 Dec: the wide strip at the top covered the portal's own menu); a tap folds it to a dot */
     R.innerHTML = '<style>:host{all:initial}*{box-sizing:border-box;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}' +
-      '.m{pointer-events:auto;display:flex;align-items:center;gap:6px;margin:0 4px 0 0;padding:4px 4px 4px 9px;background:rgba(15,42,74,.92);color:#fff;border-radius:18px;box-shadow:0 3px 12px rgba(15,42,74,.3);font-size:12.5px;line-height:1.2;white-space:nowrap;cursor:pointer;user-select:none}' +
-      '.d{width:9px;height:9px;border-radius:50%;background:#FFC83D;flex:none;animation:p 1.6s infinite}@keyframes p{50%{opacity:.35}}' +
-      '.m.f{padding:6px 8px}.m.f #s,.m.f button{display:none}' +
-      'button{font:inherit;font-size:12.5px;font-weight:700;border:0;border-radius:14px;background:#FFC83D;color:#0F2A4A;padding:5px 10px;min-height:28px;cursor:pointer;flex:none}</style>' +
-      '<div class="m" id="m" role="status" title="Daftr is mapping this site. Tap to fold."><i class="d"></i><b id="n">0</b><span id="s"></span><button id="x" type="button">Stop</button></div>';
+      '.m{pointer-events:auto;max-width:264px;margin:0 4px 0 0;padding:4px 4px 4px 9px;background:rgba(2,65,74,.95);color:#fff;border-radius:18px;box-shadow:0 3px 12px rgba(2,65,74,.35);font-size:12.5px;line-height:1.25;cursor:pointer;user-select:none}' +
+      '.r{display:flex;align-items:center;gap:6px;white-space:nowrap}.r #s{flex:1}' +
+      '.d{width:9px;height:9px;border-radius:50%;background:#ffc93c;flex:none;animation:p 1.6s infinite}@keyframes p{50%{opacity:.35}}' +
+      '.g{padding:5px 5px 6px 0;font-size:14px;line-height:1.35;font-weight:600}.g small{display:block;font-size:12px;font-weight:400;opacity:.85}.g .bs{display:flex;gap:6px;margin-top:7px}.g:empty{display:none}' +
+      '.m.f{padding:6px 8px}.m.f #s,.m.f button,.m.f .g{display:none}' +
+      'button{font:inherit;font-size:12.5px;font-weight:700;border:0;border-radius:14px;background:#ffc93c;color:#02414a;padding:5px 10px;min-height:30px;cursor:pointer;flex:none}button.o{background:transparent;color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.55)}</style>' +
+      '<div class="m" id="m" role="status" title="Daftr is mapping this site. Tap to fold."><div class="r"><i class="d"></i><b id="n">0</b><span id="s"></span><button id="x" type="button">Stop</button></div><div class="g" id="g"></div></div>';
     R.getElementById('x').addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); stop(true); });
-    R.getElementById('m').addEventListener('click', function (e) { if (e.target && e.target.id === 'x') return; var m = R.getElementById('m'); m.classList.toggle('f'); SS.set('daftrMapFold', m.classList.contains('f') ? 1 : 0); place(); });
+    R.getElementById('g').addEventListener('click', function (e) { var b = e.target && e.target.closest && e.target.closest('button'); if (!b) return; e.preventDefault(); e.stopPropagation(); mark(b.id === 'yes'); });
+    R.getElementById('m').addEventListener('click', function (e) { if (e.target && e.target.closest && e.target.closest('button')) return; var m = R.getElementById('m'); m.classList.toggle('f'); SS.set('daftrMapFold', m.classList.contains('f') ? 1 : 0); place(); });
     if (SS.get('daftrMapFold')) R.getElementById('m').classList.add('f');
     (document.body || document.documentElement).appendChild(host); place(); return R;
   }
@@ -2198,9 +2415,15 @@ function daftrMap(T) {
   function tell() { var m = Math.max(0, Math.ceil((until - Date.now()) / 60000)), n = (SS.get('daftrMapN') || 0) + sent, r = strip(), b = r.getElementById('n');
     /* 29.9.0 mapping for the working day: staff work as usual (Submit and Issue pages get mapped too) */
     var hh = function () { var d = new Date(until); try { return d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' }); } catch (e) { return d.toLocaleTimeString(); } };
-    if (b) b.textContent = n; line((n === 1 ? 'page' : 'pages') + ' mapped · ' + (DAY ? 'till ' + hh() : m + ' min'));
+    if (b) b.textContent = n; line((n === 1 ? 'page' : 'pages') + ', ' + (DAY ? 'till ' + hh() : m + ' min'));
     r.getElementById('m').title = DAY ? 'Daftr is mapping the layout of the pages you work on, till ' + hh() + ': ' + n + ' pages on this tab. Work as usual: only box names, buttons and headings are kept, never what you type. Tap to fold.'
       : 'Daftr is mapping this site: ' + n + ' pages on this tab, ' + m + ' min left. Never press Save. Tap to fold.'; place(); }
+  /* 30.0.0 the page Daftr needs next, and how to reach it */
+  var NX = null, marking = 0, es = function (v) { return String(v == null ? '' : v).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  function next(n) { if (n === undefined) return; NX = n; if (stopped || !until) return; var g = strip().getElementById('g'), h = n && n.hing; if (!g) return;
+    g.innerHTML = !n ? '' : n.fin ? (h ? 'Sab page mil gaye. Ab Stop dabayein.' : 'Every page is mapped. Tap Stop.') + '<small>' + es(n.name) + ', ' + n.of + (h ? ' page' : ' pages') + '</small>'
+      : es(n.say) + '<small>' + (h ? n.of + ' mein se ' + n.done + ' page mil gaye' : n.done + ' of ' + n.of + ' pages done') + '</small><div class="bs">' + (n.isnew ? '<button id="yes" type="button">' + (h ? 'Yahi hai' : 'This is it') + '</button>' : '') + '<button id="no" class="o" type="button">' + (h ? 'Nahi hai' : 'Not there') + '</button></div>'; place(); }
+  function mark(yes) { if (marking || !NX || !NX.tag) return; marking = 1; T.srv('pmapmark', { host: location.hostname, tag: NX.tag, yes: yes ? 1 : 0 }).then(function (r) { if (r) next(r.next); }).catch(function () { line('No signal. Try again.'); }).then(function () { marking = 0; }); }
   function stop(ask) {
     stopped = true; clearInterval(timer); LS.set({ t: Date.now(), mgr: 1, on: 0 }); if (host) host.remove(); host = null;
     if (ask) T.srv('pmapOff', {}).catch(function () {});
@@ -2251,7 +2474,7 @@ function daftrMap(T) {
       var V = SS.get('daftrMapVia'), via = V && Date.now() - V.at < 60000 ? V : null;
       M.from = via ? via.from : scrub(keys(document.referrer).path || ''); if (via) { M.via = via.t; if (via.k) M.vk = via.k; } M.q = keys(location.href).q; M.title = scrub(x.D.title); M.w = window.innerWidth;
       var post = function () { T.srv('pmap', { host: location.hostname, path: path, frame: x.f, title: scrub(x.D.title || ''), sig: sig, map: M }).then(function (r) {
-        if (r && r.off) return stop(false); if (r && r.ok) { sent++; tell(); }
+        if (r && r.off) return stop(false); if (r && r.ok) { sent++; tell(); next(r.next); }
       }).catch(function () {}); };
       if (x.D === document) { try { diag(function (dx) { M.dx = dx; post(); }); } catch (e) { post(); } } else post();
     });
@@ -2268,7 +2491,7 @@ function daftrMap(T) {
   function start(r) {
     until = Number(r.until) || 0; if (!until || Date.now() > until) return; stopped = false; DAY = r.day ? 1 : 0;
     LS.set({ t: Date.now(), mgr: 1, on: 1, until: until, day: DAY }); tell(); timer = setInterval(function () { if (Date.now() > until) stop(false); else { tell(); if (!host || !host.isConnected) { host = null; tell(); } } }, 20000);
-    watch(); setTimeout(send, 900);
+    watch(); setTimeout(send, 900); if (r.next !== undefined) next(r.next); else T.srv('pmapq', { host: location.hostname }).then(function (q) { if (q) next(q.next); }).catch(function () {});
   }
   /* is mapping on? staff (not allowed) are asked again only after 12 hours; him, at most every 20 seconds */
   function check() {
@@ -2276,9 +2499,10 @@ function daftrMap(T) {
     if (c && c.mgr === 0 && now - c.t < 600000) return;   // 29.9.0 was 12 hours: staff may map now, once the Tehsildar or they switch it on
     if (c && c.on && c.until > now && now - c.t < 120000) return start(c);
     if (c && c.mgr && !c.on && now - c.t < (c.boss === 0 ? 120000 : 20000)) return;   // 29.9.0 staff who may map: asked at most every 2 minutes while off
-    T.srv('pmapq', {}).then(function (r) { if (!r) return; LS.set({ t: Date.now(), mgr: r.can || r.mgr ? 1 : 0, boss: r.mgr ? 1 : 0, on: r.on ? 1 : 0, until: r.until || 0, day: r.day ? 1 : 0 }); if (r.on) start(r); }).catch(function () {});
+    T.srv('pmapq', { host: location.hostname }).then(function (r) { if (!r) return; LS.set({ t: Date.now(), mgr: r.can || r.mgr ? 1 : 0, boss: r.mgr ? 1 : 0, on: r.on ? 1 : 0, until: r.until || 0, day: r.day ? 1 : 0 }); if (r.on) start(r); }).catch(function () {});
   }
-  window.__daftrMapStart = function () { return T.srv('pmapOn', {}).then(function (r) { if (r && r.on) { SS.set('daftrMapSig', []); start(r); } return r; }); };
+  window.__daftrMapStart = function () { return T.srv('pmapOn', { host: location.hostname }).then(function (r) { if (r && r.on) { SS.set('daftrMapSig', []); start(r); } return r; }); };
+  window.__daftrMapStop = function () { stop(true); };
   window.__daftrMapState = function () { return { on: !!until && !stopped && Date.now() < until, until: until, sent: sent }; };
   var go = function () { setTimeout(check, 600); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
@@ -2290,6 +2514,7 @@ function daftrMap(T) {
   var need = 'Update the Daftr app to 1.1 for the Daftr panel: Me, Daftr app, Update.';
   var T = {
     app: 1,
+    bar: parseFloat(String(window.__daftrAppVer || '0').split('.').slice(0, 2).join('.')) >= 1.4 ? function (o) { C('pbar', o); } : null,   // 30.0.0 the app's own Daftr button shows the panel's line
     srv: function (op, b) { return C('pnl', { body: Object.assign({}, b || {}, { op: op }) }).then(function (r) {
       if (!r || (!r.r && !r.err)) throw new Error(need); if (r.err) throw new Error(r.err); if (r.r.ok === false) throw new Error(r.r.error || 'Daftr could not answer.'); return r.r; }); },
     paper: function (app) { return C('paper', { app: app }).then(function (r) { if (!r || (!r.fill && !r.err)) throw new Error(need); if (r.err) throw new Error(r.err); return r.fill; }); },

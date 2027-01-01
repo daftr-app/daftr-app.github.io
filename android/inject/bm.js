@@ -1,7 +1,101 @@
 /* the Daftr reader, in the Daftr app */
+/* 30.0 Revenue Plus, one file: what its page says, what does not agree in it, and the words for its boxes. One copy for the panel, the
+ * reader and Daftr's own pages. Pushpak's rules (1 Jan 2027): a fard goes with a tatima; joint and unpartitioned land needs the written
+ * consent of every co-sharer; missing consent is returned once, then rejected. A fard's "Send Back to User" has no box to write in: a reason
+ * from the menu and tick marks only. The boxes for remarks take only the signs - , and / so no full stop is ever written there. */
+(function (W) {
+  var tx = function (e) { return e ? String(e.value != null && /^(INPUT|TEXTAREA)$/.test(e.tagName) ? e.value : e.textContent || '').replace(/\s+/g, ' ').trim() : ''; };
+  var WHY = [['5', 'Area Mismatch'], ['7', 'Entitlement under probe'], ['13', 'Insufficient Documents'], ['12', 'Parcels not on latha'], ['11', 'Pending CLU'], ['6', 'Photoshopped Geotagged picture'], ['9', 'Power of Attorney without probate'], ['3', 'Revenue or Civil Court Stay'], ['4', 'Spot and record mismatch'], ['10', 'Violation of Ribbon Development Act'], ['1', 'Without Entitlement'], ['2', 'Without Possession']];
+  var TICK = [['con', 'Consent of cosharers(if applicable)'], ['gir', 'Copy of Girdawari'], ['jam', 'Copy of Jamabandi'], ['mut', 'Copy of Mutation'], ['pho', 'Geotagged photo of Vendor and Vendee'], ['deed', 'Previous sale deed(if applicable)'], ['skt', 'Rough Sketch']];
+  var RET = /^(area mismatch|entitlement of|insufficient documents|parcels|pending clu|photoshopped|power of attorney|revenue\s*\/?\s*civil|spot and record|violation of|without entitlement|without possession)/i;
+  var MON = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 }, p2 = function (n) { return (n < 10 ? '0' : '') + Number(n); };
+  /** "Oct 31 2026 8:21AM", "31/10/2026 08:21:00 AM", "30 Jul 1993" as 2026-10-31 08:21 */
+  function date(s) { s = String(s || '').replace(/\s+/g, ' ').trim(); var m, y, mo, d;
+    if ((m = /^([A-Za-z]{3})[a-z]*\.? (\d{1,2}),? (\d{4})/.exec(s))) { mo = MON[m[1].toLowerCase()]; d = m[2]; y = m[3]; }
+    else if ((m = /^(\d{1,2})[ -\/]([A-Za-z]{3})[a-z]*[ -\/,]+(\d{4})/.exec(s))) { mo = MON[m[2].toLowerCase()]; d = m[1]; y = m[3]; }
+    else if ((m = /^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})/.exec(s))) { d = m[1]; mo = m[2]; y = m[3]; } else if ((m = /^(\d{4})-(\d\d)-(\d\d)/.exec(s))) { y = m[1]; mo = m[2]; d = m[3]; }
+    if (!y || !mo || mo > 12) return ''; var o = y + '-' + p2(mo) + '-' + p2(d), t = /(\d{1,2}):(\d\d)(?::\d\d)?\s*([AP]M)?/i.exec(s.slice(m[0].length)); if (t) { var h = Number(t[1]); if (t[3]) h = h % 12 + (/p/i.test(t[3]) ? 12 : 0); o += ' ' + p2(h) + ':' + t[2]; } return o; }
+  /** whose login: TEHKASTIGARH, Tehsildar Kastigarh, PTDHANDHAL, PATWARI, Girdawar Kastigarh, Naib Tehsildar Top Neel */
+  function who(s) { s = String(s || '').toLowerCase().replace(/[^a-z]/g, ''); return !s ? '' : /naib|^nt/.test(s) ? 'nt' : /gird|kanungo|qanungo|^gq|^kgo/.test(s) ? 'gq' : /patw|^pt|^ph/.test(s) ? 'ph' : /^teh|tehsildar/.test(s) ? 'teh' : /user|applicant|citizen|vendor/.test(s) ? 'app' : ''; }
+  /** the movement table, whatever its columns are called: the date is the cell that is a date, the first login is who did it, the rest is the remark.
+   *  (The portal heads the remark's column "Pending With" on one page and "Action" on another.) */
+  function moves(t) { var out = []; if (!t) return out; [].slice.call(t.rows, 1).forEach(function (r) { var c = r.cells; if (!c || c.length < 3 || r.querySelector('table') || r.querySelector('th')) return; var L = [].map.call(c, tx), o = { id: L[0], by: '', t: '', at: '' }, rest = [];
+      L.slice(1).forEach(function (v) { if (!v) return; if (!o.at && date(v) && v.length < 32) o.at = date(v); else if (!o.by && who(v) && v.length < 60) o.by = v; else rest.push(v); }); if (!o.by && rest.length > 1) o.by = rest.shift(); o.t = rest.join(', ').slice(0, 400); if (o.by || o.t) out.push(o); }); return out; }
+  /** the file page as plain facts. Never the Aadhaar number, a mobile or an email. */
+  function read(D) { var q = function (k) { return D.querySelector('[id$="_' + k + '"]') || D.querySelector('[name$="$' + k + '"]'); }, v = function (k, n) { return tx(q(k)).slice(0, n || 160); }, no = v('txtApplicationNo', 40); if (!no) return null;
+    var P = { no: no, svc: v('txtService'), n: v('txtApplicantName'), v: v('txtVillage'), kw: v('txtKhewat'), kt: v('txtKhata'), kh: v('txtKhasra'), ot: v('txtOwnershipType'), oc: v('txtOwnersCount', 10), op: v('txtOwnershipPercentage', 10), ur: v('txtUserRemarks', 400), vn: v('txtVendee'), vp: v('txtParentageVendee'), vo: v('txtOccupationVendee'), vl: v('txtLandInVillage', 40), vu: v('txtLandInUT', 40) };
+    P.mv = moves(D.querySelector('table[id$="GridViewMembersRemarks"]'));
+    P.hist = [].map.call(D.querySelectorAll('[id*="GridViewModal_lblAppNo_"]'), function (e) { var k = e.id.split('_').pop(), g = function (n) { return tx(D.querySelector('[id$="GridViewModal_' + n + '_' + k + '"]')); }; return { a: tx(e), n: g('lblApplicantName').slice(0, 80), d: date(g('lblIssueDate')) }; }).slice(0, 20);
+    if (q('lblKhasraNorth') || q('lblOwnershipTypeByTehsildar')) { var S = ['North', 'East', 'South', 'West'];
+      P.p = { of: v('lblFardIssuedOfByPatwari'), kn: S.map(function (x) { return v('lblKhasra' + x, 60); }), on: S.map(function (x) { return v('lblOwner' + x, 80); }), kw: v('lblKhewat'), kt: v('lblKahta'), kh: v('lblKhasra'), k: v('lblKanal', 12), m: v('lblMarls', 12), sq: v('lblsqft', 12), ot: v('lblOwnershipTypeByTehsildar') || v('lblOwnerShipTpe'), nm: v('lblOwnerNameFullDes', 300), cu: v('lblCultivatorNameFullDes', 300), rec: v('LblOwnershipDetailPerKhewat', 400),
+        skw: v('lblTotalShareKewat', 40), akw: v('lblAreaAlienatedKewat', 40), skh: v('lblTotalShareKhasra', 40), akh: v('lblAreaAlienatedKhasra', 40), pos: v('lblIsInpossession', 20), enc: v('lblEncroachedLand', 20), con: v('lblConsentforAlienation', 20), dis: v('lblanyDisputeOnLand', 20), mp: v('lblunderMasterPlan', 20), ves: v('lblVested', 20), ros: v('lblunderRoshniScheme', 20), laq: v('lblunderLandAcquisitionAct', 20), mor: v('lblmortgagedorLease', 20), fit: v('lblFitForAlienation', 20), vac: v('lblVacantBuiltUp', 40), dur: v('lblDurationofpossession', 40), la: v('lblLat', 20), ln: v('lblLong', 20), soil: v('lblTxtSoilRecordJamabandi', 40), src: v('lblTxtSourceofTatima', 80), br: v('lblBriefSummary', 800), bar: v('lblbarredTypeStr', 200), rem: v('lblPatwariRemarks', 800) };
+      P.gq = v('lblGirdwarRemarks', 800); P.nt = v('lblNaibTehsildarRemarks', 800); var any = ['of', 'kh', 'k', 'm', 'ot', 'nm', 'rec', 'rem', 'br'].some(function (k) { return P.p[k]; }); if (!any) delete P.p; }
+    P.docs = []; [].forEach.call(D.querySelectorAll('a[id*="LinkButton"]'), function (a) { if (!/view uploaded|view document/i.test(tx(a))) return; var l = labelOf(a); if (l) P.docs.push(l.slice(0, 80)); });
+    P.mut = [].slice.call((D.querySelector('table[id$="GridMutationFinal"]') || { rows: [] }).rows, 1).map(function (r) { var c = [].map.call(r.cells, tx); return c.length < 10 ? null : { n: c[2], d: date(c[3]), t: c[4], a: c[5].slice(0, 80), b: c[6].slice(0, 80) }; }).filter(Boolean).slice(0, 20);
+    return P; }
+  /** the words before a "View Uploaded Document" link */
+  function labelOf(a) { var b = a.closest('[class*="col-"]') || a.parentElement, p = b && b.previousElementSibling; for (var i = 0; p && i < 2 && !tx(p); i++) p = p.previousElementSibling; return tx(p).replace(/[:\s]+$/, ''); }
+  /** "7 kanal 2 marla", "2K-4M", "6 Kanal" in marla */
+  function marla(s) { s = String(s || '').toLowerCase(); var k = /([\d.]+)\s*(?:k\b|kanal)/.exec(s), m = /([\d.]+)\s*(?:m\b|marla)/.exec(s); return k || m ? Number((k || [0, 0])[1]) * 20 + Number((m || [0, 0])[1]) : null; }
+  var N = function (s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]/g, ''); }, yes = function (s) { return /^\s*(y|yes|haan)\b/i.test(s || ''); }, self = function (s) { return /self|applicant|khud/i.test(s || ''); }, D_ = function (d) { return d ? String(d).slice(0, 10).split('-').reverse().join('-') : ''; };
+  var near = function (a, b) { var f = function (s) { return String(s || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean); }, x = f(a), y = f(b); if (x.length < 5 || y.length < 5) return 0; var h = {}; y.forEach(function (w) { h[w] = 1; }); return x.filter(function (w) { return h[w]; }).length / Math.max(x.length, y.length); };
+  /** the returns to the applicant, from the Tehsildar's own lines in the movement */
+  function rets(mv) { return (mv || []).filter(function (m) { return who(m.by) === 'teh' && RET.test(m.t); }).map(function (m) { return { d: String(m.at).slice(0, 10), t: m.t, con: /consent/i.test(m.t) }; }); }
+  /** who holds it now: what was done after the Tehsildar last sent it to the field. u: in the field, pg: the page's facts if read */
+  function at(mv, fard, pg) { var L = (mv || []).slice(), i = -1; if (!L.length) return ''; L.forEach(function (m, n) { if (who(m.by) === 'teh' && !RET.test(m.t)) i = n; }); var last = L[L.length - 1]; if (who(last.by) === 'teh' && RET.test(last.t)) return 'app'; var A = L.slice(i + 1).map(function (m) { return who(m.by); });
+    if (A.indexOf('ph') < 0) return 'ph'; if (!fard) return 'teh'; var t = String(last.at), seen = pg && pg.at && pg.at >= t, g = A.indexOf('gq') >= 0 || (seen && pg.gq), n = A.indexOf('nt') >= 0 || (seen && pg.nt); return !seen && A.indexOf('gq') < 0 && A.indexOf('nt') < 0 ? 'nt' : !g ? 'gq' : !n ? 'nt' : 'teh'; }
+  /** is the land joint? what the Patwari chose, or the record's "etc" */
+  function joint(P) { var p = P && P.p; if (!p) return null; return /share/i.test(p.ot) || /\b(etc|and others|vagairah|wagera)\b/i.test(p.rec) ? 1 : 0; }
+  /** what does not agree: k, b 1 to be corrected, 0 to be looked at, t the fault, s the facts, w who can put it right (ph, app), r words for the box */
+  function check(P, x) { var O = [], p = P && P.p, add = function (k, b, t, s, w, r) { O.push({ k: k, b: b, t: t, s: s || '', w: w || 'ph', r: r || '' }); }; x = x || {}; if (!P) return O; var per = /perusal|self use|own use/i.test(x.purpose || (p && p.of) || ''), dt = x.td || '';
+    if (p) { var j = joint(P), one = /sole|owner/i.test(P.ot) && Number(P.oc) === 1 && !/share/i.test(P.ot);
+      if (j && !per) { if (!yes(p.con)) add('con', 1, 'Consent of the co-sharers is missing', 'The land is joint. The Patwari says consent is not given.', 'app', 'consent of co-sharers'); else add('con', 0, 'Joint land: see whose consent is uploaded', 'The Patwari says consent is given. Every co-sharer must have signed. Look in the supporting documents.'); }
+      if (j && one) add('own', 0, 'The applicant wrote one owner, the record shows co-sharers', p.rec.slice(0, 120));
+      var bl = ['North', 'East', 'South', 'West'].filter(function (d, i) { return !p.kn[i] && !p.on[i]; }); if (bl.length) add('side', 1, bl.join(', ') + (bl.length > 1 ? ' boundaries are' : ' boundary is') + ' blank', 'All four sides, as in the tatima', 'ph', 'boundary on ' + bl.join(', '));
+      var sf = p.on.filter(self).length; if (!bl.length && sf >= 3) add('side', 0, sf === 4 ? 'All four sides show the applicant\'s own land' : 'Three sides show the applicant\'s own land', 'Compare the boundaries with the tatima.' + (j ? ' The land is joint, so the neighbours can be co-sharers.' : ''));
+      var la = Number(p.la), ln = Number(p.ln), dum = !la || !ln || (Math.round(la) === la && Math.round(ln) === ln); if (!per) { if (dum) add('geo', 1, p.la ? 'The place is not real: ' + p.la + ', ' + p.ln : 'The place of the spot is blank', 'The coordinates must be those of the land', 'ph', 'true coordinates of the spot'); else if (x.geo && x.geo.known && !x.geo.inside) add('geo', 1, 'The place is not in ' + (x.geo.village || P.v), p.la + ', ' + p.ln + ' is in ' + x.geo.where, 'ph', 'coordinates of the spot, those given are outside the village'); }
+      if (P.kh && p.kh && N(P.kh) !== N(p.kh)) add('kh', 1, 'The khasra does not match', 'Applied for ' + P.kh + ', reported on ' + p.kh, 'ph', 'khasra number, applied ' + P.kh + ' and reported ' + p.kh);
+      var w = marla(p.skw), s = marla(p.skh), a = (Number(p.k) || 0) * 20 + (Number(p.m) || 0) + (Number(p.sq) || 0) / 272.25;
+      if (w != null && s != null && w < s) add('shr', 1, 'The shares do not add up', 'Share in the khewat ' + p.skw + ', in the khasra alone ' + p.skh, 'ph', 'share in khewat ' + p.skw + ' is less than share in khasra ' + p.skh);
+      if (a && s != null && a > s + .01) add('area', 1, 'The area is more than the applicant\'s share', 'Asked for ' + p.k + ' kanal ' + p.m + ' marla, share in the khasra ' + p.skh, 'ph', 'area applied is more than the share in the khasra'); if (!a && !per) add('area', 1, 'The area is blank', '', 'ph', 'area of the land');
+      if (p.pos && !yes(p.pos)) add('pos', 1, 'The applicant is not in possession', 'As reported by the Patwari', 'app', 'applicant is not in possession');
+      [['dis', 'A court case is reported on this land'], ['enc', 'Encroachment on State or common land is reported'], ['laq', 'The land is under acquisition'], ['mor', 'The land is mortgaged or on lease'], ['ros', 'Reported as State land or Roshni land'], ['ves', 'Ownership came under the Act of 2001']].forEach(function (c) { if (yes(p[c[0]])) add(c[0], c[0] === 'ves' ? 0 : 1, c[1], 'As reported by the Patwari. Read the record before you decide.', 'app', c[1].toLowerCase()); });
+      if (p.bar && !/^(none|no|nil|na|n\/a|not applicable)$/i.test(p.bar.trim())) add('bar', 1, 'A bar on transfer is reported', p.bar.slice(0, 160), 'app', 'bar on transfer reported, ' + p.bar.slice(0, 80)); if (/^\s*no\b/i.test(p.fit)) add('fit', 1, 'The Patwari says the land is not fit for transfer', '', 'app', 'land reported not fit for alienation');
+      var W2 = (p.rem || p.br).trim(); if (W2.length < 25) add('wrd', 0, 'The Patwari\'s remark says almost nothing', W2 ? '"' + W2 + '"' : 'No remark', 'ph', 'report on the spot visit');
+      [['gq', 'Girdawar'], ['nt', 'Naib Tehsildar']].forEach(function (c) { var t = P[c[0]]; if (!t) return; if (near(t, p.rem) > .85) add(c[0], 0, 'The ' + c[1] + ' wrote the Patwari\'s words again', 'No finding of their own'); else if (t.length < 20) add(c[0], 0, 'The ' + c[1] + ' gives no finding', '"' + t + '"'); }); }
+    var h = (P.hist || []).filter(function (e) { return e.d && e.a !== P.no; }).sort(function (a, b) { return a.d < b.d ? 1 : -1; })[0]; if (h) { var days = dt ? Math.round((Date.parse(dt) - Date.parse(h.d)) / 864e5) : 0; add('old', 0, 'A fard was issued on this land on ' + D_(h.d), h.a + ', to ' + h.n + (days && days <= 365 ? '. Ask whether a deed was registered on it.' : '.')); }
+    var dm = {}; (P.mut || []).forEach(function (m) { var n = String(Number(m.n) || m.n); if (dm[n] && dm[n] !== m.d) add('mut', 1, 'Mutation ' + n + ' carries two dates', D_(dm[n]) + ' and ' + D_(m.d), 'ph', 'date of mutation ' + n); dm[n] = dm[n] || m.d; });
+    return O; }
+  var safe = function (s, n) { var t = String(s || '').replace(/['’]s\b/g, '').replace(/[^A-Za-z0-9 ,\/-]/g, ' ').replace(/\s+/g, ' ').replace(/\s+,/g, ',').replace(/[ ,]+$/, '').trim(); n = n || 300; if (t.length <= n) return t; t = t.slice(0, n + 1); return t.slice(0, t.lastIndexOf(' ')).replace(/[ ,-]+$/, ''); };
+  var list = function (L) { return L.length < 2 ? L.join('') : L.slice(0, -1).join(', ') + ' and ' + L[L.length - 1]; };
+  /** the Tehsildar's words. a: who has not signed (names), ret: the earlier return, pts: what is wrong, days */
+  function teh(k, a) { a = a || {}; var w = (a.who || '').trim(), P = (a.pts || []).filter(Boolean);
+    if (k === 'rej') return safe(a.con ? 'Land is joint and unpartitioned, application was returned once on ' + D_(a.ret) + ' for written consent of co-sharers, consent' + (w ? ' of ' + w : '') + ' is still not on the file, tatima of a specific portion cannot be certified without consent or partition, hence rejected' : (a.ret ? 'Application was returned on ' + D_(a.ret) + ', ' : '') + list(P) + ', hence rejected');
+    if (k === 'pat') return safe(a.con && !P.length ? 'Land is joint and unpartitioned, consent' + (w ? ' of ' + w : ' of all co-sharers') + ' is not on the file, obtain it or report the stand taken in writing within 2 days' : 'Please verify again and correct - ' + list(P.concat(a.con ? ['consent of co-sharers' + (w ? ', ' + w + ' has not signed' : '')] : [])) + ' - fresh report within 2 days', 300);
+    return safe('Report and tatima seen, record and consent in order, fard may be issued'); }
+  /** the message to the applicant: the portal itself cannot say what exactly is missing */
+  function msg(o, lang) { var hi = lang === 'hi', who1 = (o.who || '').trim(), L = [], c = o.con;
+    if (hi) { L.push('आपकी फ़र्द की अर्ज़ी ' + o.no + ' वापस की गई है।', ''); if (c) L.push('ज़मीन साझी है। ' + (who1 ? who1 + ' की' : 'सभी हिस्सेदारों की') + ' लिखित सहमति नहीं लगी है।'); if ((o.pts || []).length) L.push('यह भी ठीक करें:'); (o.pts || []).forEach(function (p, i) { L.push((i + 1) + '. ' + p); }); L.push('', (c ? 'सहमति लगाकर' : 'ठीक करके') + ' अर्ज़ी दोबारा भेजें।' + (c ? ' बिना सहमति के अर्ज़ी रद्द हो जाएगी।' : ''), '', 'तहसील कार्यालय ' + (o.teh || '')); }
+    else if (lang === 'hl') { L.push('Aapki fard application ' + o.no + ' wapas ki gayi hai.', ''); if (c) L.push('Zameen saanjhi hai. ' + (who1 ? who1 + ' ki' : 'Sabhi hissedaaron ki') + ' likhit sehmati (consent) nahi lagi hai.'); if ((o.pts || []).length) L.push('Yeh bhi theek karein:'); (o.pts || []).forEach(function (p, i) { L.push((i + 1) + '. ' + p); }); L.push('', (c ? 'Sehmati laga kar' : 'Theek karke') + ' application dobara bhejein.' + (c ? ' Bina sehmati ke application radd ho jayegi.' : ''), '', 'Tehsil Office ' + (o.teh || '')); }
+    else { L.push('Your fard application ' + o.no + ' is returned.', ''); if (c) L.push('The land is joint. The written consent of ' + (who1 || 'all co-sharers') + ' is not attached.'); if ((o.pts || []).length) L.push('Please also correct:'); (o.pts || []).forEach(function (p, i) { L.push((i + 1) + '. ' + p); }); L.push('', 'Send the application again with ' + (c ? 'the consent. Without it the application will be rejected.' : 'these corrected.'), '', 'Tehsil Office ' + (o.teh || '')); }
+    return L.join('\n').trim(); }
+  /** the Patwari's remark. a: ld joint|part|sole, co yes|no, ho how it stands partitioned, kh */
+  function pat(a, P) { var kh = a.kh || (P && P.kh) || '', k = kh ? 'Khasra ' + kh : 'the land'; if (a.ld === 'joint' && a.co === 'no') return safe('Spot visited' + (a.vd ? ' on ' + D_(a.vd) : '') + ', land is joint and unpartitioned, tatima of a specific portion cannot be certified without consent of co-sharers or partition' + (a.who ? ', ' + a.who + ' has not signed' : ''));
+    return safe('Spot visited' + (a.vd ? ' on ' + D_(a.vd) : '') + ', ' + (a.ld === 'joint' ? 'land is joint, written consent of all co-sharers is uploaded' : a.ld === 'sole' ? k + ' stands in the sole ownership of the applicant' : k + ' stands partitioned' + (a.ho === 'pvt' ? ' by private partition affirmed by the competent officer' : a.ho === 'ord' ? ' by order of the competent officer' : '') + ' and the applicant holds this portion') + ', tatima, boundaries and photo agree with the site'); }
+  /** the Girdawar's and the Naib Tehsildar's remark. a: how rec|spot|ph, hw the record or the person, bad: points not right, ld, co */
+  function nt(a, P, post) { var h = { rec: a.hw ? a.hw : 'the jamabandi and mutation register', spot: 'the site' + (a.hd ? ' on ' + D_(a.hd) : ''), ph: a.hw ? a.hw : 'the co-sharers' }[a.how] || '', kh = (P && P.kh) ? 'Khasra ' + P.kh : 'the land', bad = (a.bad || []).filter(Boolean);
+    if (bad.length) return safe('Patwari report seen and checked with ' + h + ', not correct on - ' + list(bad) + ' - returned to the Patwari for a fresh report on these points within 2 days');
+    return safe('Patwari report and tatima seen and checked with ' + h + ' - ' + (a.ld === 'joint' ? kh + ' is joint and unpartitioned, ' + (a.co === 'no' ? 'consent of all co-sharers is not on the file, fard with tatima of a specific portion is not recommended' : 'written consent of all co-sharers is on the file, fard with tatima may be issued') : a.ld === 'part' ? kh + ' stands partitioned, fard with tatima may be issued' : kh + ' is in the sole ownership of the applicant, fard with tatima may be issued')); }
+  /** the other services of Revenue Plus where a remark is enough */
+  var OTH = [[/encumbrance/i, 'enc', 'Record of Khasra {kh} of village {v} seen from {y}, {c}', ['y', 'c']], [/jamabandi/i, 'copy', 'Extract of jamabandi {y} for Khasra {kh}, village {v}, compared with the record and uploaded', ['y']], [/girdawari/i, 'copy', 'Extract of girdawari {y} for Khasra {kh}, village {v}, compared with the record and uploaded', ['y']], [/copy of mutation/i, 'copy', 'Copy of mutation {y}, village {v}, compared with the mutation register and uploaded', ['y']], [/chul/i, 'copy', 'Extract of chulha register for village {v} compared with the register and uploaded, members of the household as recorded', []], [/masavi|latha/i, 'copy', 'Extract of aks masavi of Khasra {kh}, village {v}, compared with the latha and uploaded', []], [/land use/i, 'clu', '', []]];
+  function other(svc, a, P) { var o = OTH.filter(function (x) { return x[0].test(svc || ''); })[0]; if (!o) return ''; var c = a.c === 'none' ? 'no mortgage, charge, attachment or stay is entered' : a.ct ? 'entry found - ' + a.ct : '[what is entered]'; return safe(o[2].replace('{kh}', (a.kh || P.kh || '-')).replace('{v}', P.v || '-').replace('{y}', (a.y || '[year]')).replace('{c}', c)).replace(/\bKhasra - of\b|\bKhasra -,/g, ''); }
+  var kind = function (svc) { var o = OTH.filter(function (x) { return x[0].test(svc || ''); })[0]; return /^\s*fard/i.test(svc || '') ? 'fard' : o ? o[1] : /demarcat|measurement/i.test(svc || '') ? 'dem' : /mutation/i.test(svc || '') ? 'mut' : ''; };
+  return W.RPF46 = { read: read, moves: moves, date: date, who: who, at: at, rets: rets, joint: joint, check: check, teh: teh, msg: msg, pat: pat, nt: nt, other: other, kind: kind, safe: safe, labelOf: labelOf, WHY: WHY, TICK: TICK, RET: RET, marla: marla, D: D_ };
+})(typeof window !== 'undefined' ? window : globalThis);
+
 window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
   OPT = OPT || {};
-  var host = location.hostname, isJS = host === 'jansugam.jk.gov.in', isRP = host === 'revenue.jk.gov.in', isAA = host === 'aas.jk.gov.in', isRC = host === 'rccms.jk.gov.in', PORTAL = isJS ? 'JanSugam' : isAA ? 'Auto Appeal' : isRC ? 'RCCMS' : 'Revenue Plus', KIND = OPT.kind === 'year' ? 'year' : 'daily';
+  var host = location.hostname, isJS = host === 'jansugam.jk.gov.in', isRP = host === 'revenue.jk.gov.in', isAA = host === 'aas.jk.gov.in', isRC = host === 'rccms.jk.gov.in', PORTAL = isJS ? 'JanSugam' : isAA ? 'Auto Appeal' : isRC ? 'RCCMS' : 'Revenue Plus', OLD = OPT.kind === 'old', KIND = OLD && isJS ? 'old' : OPT.kind === 'year' || (OLD && isRP) ? 'year' : 'daily';   // 30.0 old: every quarter back to the first application (JanSugam); the full list and the finished files' own pages (Revenue Plus)
   var BTN = OPT.app ? 'Daftr reader' : EXT ? 'the Daftr reader button' : 'the Daftr reader bookmark';   // 29.10.1 the app's own button
   if (!isJS && !isRP && !isAA && !isRC) { alert('Open JanSugam, Revenue Plus, RCCMS or the Auto Appeal System, log in with the office login, then click ' + BTN + ' again.'); return; }
   if (window.__drd) return; window.__drd = 1;
@@ -47,7 +141,7 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
     keep(); tell(title, line, end); place();
     box.textContent = '';
     var hd = el('div', 'display:flex;align-items:center;gap:10px;margin-bottom:12px'), lg = el('b', 'width:32px;height:32px;border-radius:8px;background:#0F2A4A;color:#E9B872;display:flex;align-items:center;justify-content:center;font-weight:700', 'D');
-    hd.appendChild(lg); hd.appendChild(el('b', 'font-size:16px', 'Daftr reader: ' + PORTAL + (KIND === 'year' ? ', this year' : ''))); box.appendChild(hd);
+    hd.appendChild(lg); hd.appendChild(el('b', 'font-size:16px', 'Daftr reader: ' + PORTAL + (OLD ? ', all years' : KIND === 'year' ? ', this year' : ''))); box.appendChild(hd);
     var col = { err: '#B91C1C', ok: '#15803D', warn: '#B45309' }[end] || '';
     box.appendChild(el('div', 'font-weight:600;margin-bottom:6px' + (col ? ';color:' + col : ''), title));
     if (pct != null) { var bar = el('div', 'height:10px;background:#EEF1F5;border-radius:5px;overflow:hidden;margin:10px 0'); bar.appendChild(el('div', 'height:10px;background:#1D4E89;width:' + Math.max(3, Math.min(100, pct)) + '%')); box.appendChild(bar); }
@@ -97,7 +191,7 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
     say(title, line, null, end); window.__drd = 0;
     /* 27.1.1 the server adds what changed since the last read and today's last-day files */
     var p = call(d).then(function (r) { if (r && r.dl && !stop) say(title, line + '\n' + r.dl, null, end); return r; }).catch(function () {}); return p; }
-  function stopped(where, why) { return finish('STOPPED', 0, { where: where, why: why }, 'Stopped halfway', why + (APP && KIND === 'year' ? '\nLog in again, then tap Daftr reader, Read this year (once): it goes on from where it stopped. What was read is kept.' : '\nLog in again if needed, open the same page, then ' + (APP ? 'tap ' : 'click ') + BTN + ' again: it continues where it stopped.'), 'warn'); }
+  function stopped(where, why) { return finish('STOPPED', 0, { where: where, why: why }, 'Stopped halfway', why + (OLD ? '\nNothing is lost. Log in again, then in Daftr: Portals, Read everything, Go on.' : APP && KIND === 'year' ? '\nLog in again, then tap Daftr reader, Read this year (once): it goes on from where it stopped. What was read is kept.' : '\nLog in again if needed, open the same page, then ' + (APP ? 'tap ' : 'click ') + BTN + ' again: it continues where it stopped.'), 'warn'); }
   /* 29.10.1 JanSugam's own page counts its 30 minutes from when it opened, then shows "Session expired please login again" and
    * opens its login half a second later, which ends the reader with the page. Daftr leaves that timer as it is: it sees the
    * message, saves the reading as stopped halfway (the year's finished parts and every application read stay) and says so. */
@@ -110,9 +204,9 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
   (async function () {
     say('Connecting to Daftr', 'Keep this tab open.', 2);
     var S;
-    try { S = await call({ action: 'rd25KStart', portal: PORTAL, kind: KIND }); }
+    try { S = await call({ action: 'rd25KStart', portal: PORTAL, kind: OLD ? 'old' : KIND }); }
     catch (e) { if (e.daftr || !e.pop) return fail(String(e.message || e));
-      S = await new Promise(function (res) { say('One more click', 'The browser held back the small Daftr window.', null, null, ['Send to Daftr', function () { if (!openW()) { fail('The browser stopped the Daftr window. Allow pop-ups for this site (icon at the right of the address bar), then click again.'); return res(null); } say('Connecting to Daftr', 'A small Daftr window opens and closes by itself. Keep this tab open.', 2); call({ action: 'rd25KStart', portal: PORTAL, kind: KIND }).then(res, function (x) { fail(x.message); res(null); }); }]); });
+      S = await new Promise(function (res) { say('One more click', 'The browser held back the small Daftr window.', null, null, ['Send to Daftr', function () { if (!openW()) { fail('The browser stopped the Daftr window. Allow pop-ups for this site (icon at the right of the address bar), then click again.'); return res(null); } say('Connecting to Daftr', 'A small Daftr window opens and closes by itself. Keep this tab open.', 2); call({ action: 'rd25KStart', portal: PORTAL, kind: OLD ? 'old' : KIND }).then(res, function (x) { fail(x.message); res(null); }); }]); });
       if (!S) return; }
     /* F: the extension is older than Daftr's reader */
     var vv = String(VER).replace(/^ext-/, ''); if (EXT && S.ext && vv.split('.').map(Number).join('.') !== '' && cmpV(vv, S.ext) < 0) { bye(); window.__drd = 0; return say('This reader is out of date', 'Daftr has a new reader (' + S.ext + '). Nothing was read.\nIn Daftr on this computer: Me, Portal readings, Update the reader. Then click the Daftr reader button again.', null, 'err'); }
@@ -125,6 +219,7 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
   async function jansugam(S) {
     var H = document.documentElement.innerHTML, tok = (H.match(/OWASP_CSRFTOKEN["'=\s]*(?:value=["'])?([A-Z0-9]{4}(?:-[A-Z0-9]{4}){7})/) || [])[1];
     if (!tok) return stopped('JanSugam login', 'Your JanSugam login has ended.');
+    if (KIND === 'old' && (!S.old || S.old.fin)) { bye(); window.__drd = 0; return say('Everything is read', 'JanSugam has no older application.', 100, 'ok'); }
     var W = window, D = document, ONINBOX = KIND === 'daily' && /approval(Service|Application)List/i.test(location.pathname);
     /* 29.8.2 (his screenshot 21 Dec 2026, 12:24 PM: "Cannot read properties of null (reading 'options')" on the phone): JanSugam's page on
      * the phone has the task box (and maybe others) with a name but no id. Every box is found by its id, else by its name. */
@@ -136,7 +231,7 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
     /* 29.13.0 Remarks and reports (his FREEZE 22 Dec 2026): each new step of a file whose history is read: its page once, its remark, and
      * whether its report PDF is attached, for the office order's checks. Steps Daftr has are skipped; at most 300 pages a run, daily read
      * only. The same reading as the panel's (app/panel.js history, pairsOf, rmkOf, pdfOn), kept here because this code runs alone. */
-    var RR = { on: KIND === 'daily', have: {}, n: 0, max: 300, B: [] };
+    var RR = { on: KIND === 'daily', have: {}, n: 0, max: 150, B: [] };
     var rrSD = /showSubmittedDetails\(\s*'?([^,'"]*)'?\s*,\s*'?(\d+)'?\s*,\s*'?([^,'"]*)'?\s*,\s*'?([^,'"]*)'?\s*,\s*'([^']*)'/;
     var rrTok = function (doc, id) { var e = doc.getElementById(id), m = e && String(e.value || '').match(/OWASP_CSRFTOKEN=([^&\s]+)/); return m ? m[1] : tk; };
     var rrPairs = function (q) { var P = []; String(q).split('&').forEach(function (x) { var i = x.indexOf('='), k = (i < 0 ? x : x.slice(0, i)).trim(), v = i < 0 ? '' : x.slice(i + 1); try { v = decodeURIComponent(v.replace(/\+/g, ' ')); } catch (e) {} if (k && k !== 'OWASP_CSRFTOKEN') P.push([k, v]); }); P.push(['OWASP_CSRFTOKEN', tk]); return P; };
@@ -209,8 +304,9 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
     var F = D.forms.serviceListForm, SV = [].filter.call(D.querySelectorAll('#serviceList option').length ? D.querySelectorAll('#serviceList option') : D.querySelectorAll(SLQ), function (o) { return o.value && o.value !== '-1'; }).map(function (o) { return { v: o.value, name: txt(o) }; });
     var OV = {}, set = function (id, v) { var e = byIN(D, id); if (e) e.value = v; OV[id] = v; };   // 29.8.2 by id or name; the same values go in the request itself
     var closed = {}, have = {}, SPOT = {}; (S.re || []).forEach(function (x) { SPOT[x] = 1; }); (S.closed || []).forEach(function (r) { closed[r] = 1; }); (S.have || []).forEach(function (r) { have[r] = 1; }); var NM = {}, form = { tried: 0, got: 0, nolink: 0 }; (S.nm || []).forEach(function (r) { NM[r] = 1; });
+    var iso = function (s) { return new Date(Number(s.slice(0, 4)), Number(s.slice(5, 7)) - 1, Number(s.slice(8, 10))); }, qpart = function (o) { have = {}; (o.have || []).forEach(function (r) { have[r] = 1; }); var p = [iso(o.from), iso(o.to)]; p.o = o; return p; };
     var Y = Number(S.year) || now.getFullYear(), parts = KIND === 'year' ? [[new Date(Y, 0, 1), new Date(Y, 2, 31)], [new Date(Y, 3, 1), new Date(Y, 5, 30)], [new Date(Y, 6, 1), new Date(Y, 8, 30)], [new Date(Y, 9, 1), new Date(Math.min(Date.now(), new Date(Y, 11, 31).getTime()))]]
-      : ONINBOX ? [] : [[(function () { var d = new Date(Date.now() - 89 * 864e5), m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(S.oldest || ''); if (m) { var o = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])); if (o < d) d = o; } return d; })(), new Date()]];   // 29.13.1 back to the oldest file open in Daftr
+      : KIND === 'old' ? [qpart(S.old)] : ONINBOX ? [] : [[(function () { var d = new Date(Date.now() - 89 * 864e5), m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(S.oldest || ''); if (m) { var o = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])); if (o < d) d = o; } return d; })(), new Date()]];   // 29.13.1 back to the oldest file open in Daftr
     /* 25.2.0 applications behind auto appeals that Daftr does not have yet: one more look back, only those numbers are read */
     var FETCH = {}, fl = KIND === 'daily' ? (S.fetch || []) : []; fl.forEach(function (x) { FETCH[x.ref] = 1; });
     if (fl.length && !ONINBOX) { var f0 = fl.map(function (x) { return x.from; }).filter(Boolean).sort()[0]; var fd = f0 ? new Date(f0 + 'T00:00:00') : new Date(now.getFullYear(), 0, 1); fd.setDate(fd.getDate() - 3); if (fd < new Date(Date.now() - 89 * 864e5)) parts.push([fd, new Date()]); }
@@ -218,13 +314,17 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
       while (d1 <= end) { var y1 = new Date(d1.getFullYear(), 11, 31), e1 = y1 < end ? y1 : end, days = Math.round((e1 - d1) / 864e5) + 1, k = Math.ceil(days / 85);
         for (var i1 = 0; i1 < k; i1++) o.push([new Date(d1.getFullYear(), d1.getMonth(), d1.getDate() + Math.floor(days * i1 / k)), new Date(d1.getFullYear(), d1.getMonth(), d1.getDate() + Math.floor(days * (i1 + 1) / k) - 1), 0]);
         d1 = new Date(e1.getFullYear(), e1.getMonth(), e1.getDate() + 1); } return o.reverse(); };
+    /* 30.0 JanSugam's page counts its own 30 minutes: before that, Daftr opens Sent Applications again by its own menu and goes on there */
+    var quartersN = 0, pageOld = function () { var t = performance.timeOrigin || (performance.timing || {}).navigationStart || 0; return t > 0 && Date.now() - t > (Number(OPT.oldMs) || 24 * 60000); };
+    var reopen0 = async function () { try { sessionStorage.setItem('daftrOld', JSON.stringify({ t: Date.now() })); } catch (x) { return stopped('page time', 'The page has to be opened again.'); } say('Opening the page again', 'JanSugam allows 30 minutes for a page. Daftr goes on by itself.', 50); done = true; bye(); await sleep(600);
+      var a9 = [].filter.call(D.querySelectorAll('a'), function (a) { return /^\s*sent applications?\s*$/i.test(txt(a)); })[0]; if (a9) a9.click(); else { var f9 = D.createElement('form'); f9.method = 'POST'; f9.action = 'wfpapprovedServiceList.do'; var h9 = D.createElement('input'); h9.type = 'hidden'; h9.name = 'OWASP_CSRFTOKEN'; h9.value = tk; f9.appendChild(h9); D.body.appendChild(f9); f9.submit(); } };
     var doneParts = S.done || [], listed = 0, gotHist = 0, skipped = 0, sentN = 0, complete = true, allRefs = [], svcs = [];
     for (var pi = 0; pi < parts.length && !stop; pi++) {
       if (KIND === 'year' && doneParts.indexOf(pi) >= 0) continue;
       if (parts[pi][0] > new Date()) { if (KIND === 'year') await call({ action: 'rd25KDone', portal: PORTAL, kind: 'year', result: 'OK', n: 0, chunk: pi, ver: VER, started: STARTED }).catch(function () {}); continue; }
-      var isF = KIND === 'daily' && pi > 0, todo = [], pn = isF ? 'Files behind auto appeals. ' : KIND === 'year' ? 'Part ' + (pi + 1) + ' of 4 (' + dmy(parts[pi][0]).slice(0, 5) + ' to ' + dmy(parts[pi][1]).slice(0, 5) + '). ' : '';
+      var isF = KIND === 'daily' && pi > 0, todo = [], pn = isF ? 'Files behind auto appeals. ' : KIND === 'old' ? parts[pi].o.name + '. ' : KIND === 'year' ? 'Part ' + (pi + 1) + ' of 4 (' + dmy(parts[pi][0]).slice(0, 5) + ' to ' + dmy(parts[pi][1]).slice(0, 5) + '). ' : '';
       for (var si = 0; si < SV.length && !stop; si++) { var s = SV[si], sid = s.v.split('-')[0], base = s.v.split('-')[1];
-        say(KIND === 'year' ? 'Reading this year' : 'Reading JanSugam', pn + 'Service ' + (si + 1) + ' of ' + SV.length + '\n' + s.name.replace(/^Application for (the )?Issuance of /i, ''), 5 + (pi * 95 / parts.length) + 30 / parts.length * si / SV.length);
+        say(KIND === 'old' ? 'Reading older applications' : KIND === 'year' ? 'Reading this year' : 'Reading JanSugam', pn + 'Service ' + (si + 1) + ' of ' + SV.length + '\n' + s.name.replace(/^Application for (the )?Issuance of /i, ''), 5 + (pi * 95 / parts.length) + 30 / parts.length * si / SV.length);
         var TT = await dwr('getAssignedTask', parseInt(base, 10), parseInt(uid, 10)); if (!TT && si === 0 && pi === 0) return finish('STOPPED', 0, { where: 'tasks', why: 'JanSugam did not answer on this page' }, 'Reload this page first', 'JanSugam did not answer on this page. Press F5 on Sent Applications, then click ' + BTN + ' again.', 'warn');
         if (!TT) { errs.push(s.name + ': its tasks could not be read'); complete = false; continue; }
         var t0 = TT.filter(function (x) { return String(x[1]).trim().toLowerCase() === 'tehsildar'; })[0]; if (!t0) { if (pi === 0) svcs.push({ id: sid, name: s.name, n: 0 }); continue; }
@@ -252,7 +352,7 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
           if (short && depth < 7 && tdt - fd >= 864e5) { var mid = new Date(fd.getTime() + Math.floor((tdt - fd) / 2 / 864e5) * 864e5); await listRange(fd, mid, depth + 1); if (stop || lost) return; await listRange(new Date(mid.getTime() + 864e5), tdt, depth + 1); return; }
           if (short && total != null) { errs.push(s.name + ': JanSugam shows ' + total + ', only ' + got + ' could be listed (' + dmy(fd) + ' to ' + dmy(tdt) + ')'); ok = false; } };
         /* 29.14.1 (his 1 Jan 2027, 0 listed): JanSugam gives no list at all for more than 3 months, so a long look back goes in even steps of 85 days or less, never across a year's end */
-        if (!parts[pi].w) parts[pi].w = KIND === 'year' ? [[parts[pi][0], parts[pi][1], 1]] : steps85(parts[pi][0], parts[pi][1]);
+        if (!parts[pi].w) parts[pi].w = KIND === 'year' || KIND === 'old' ? [[parts[pi][0], parts[pi][1], 1]] : steps85(parts[pi][0], parts[pi][1]);
         for (var wi = 0; wi < parts[pi].w.length && !stop && !lost; wi++) { var wn = n; await listRange(parts[pi].w[wi][0], parts[pi].w[wi][1], 0); parts[pi].w[wi][2] = (parts[pi].w[wi][2] || 0) + (n - wn); }
         if (lost) return stopped('Sent Applications', 'Your JanSugam login has ended.');
         if (!ok) complete = false; if (pi === 0 || KIND === 'year') svcs.push({ id: sid, name: s.name, n: n }); }
@@ -262,6 +362,18 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
       var seenR = {}; todo = todo.filter(function (x) { if (seenR[x.ref]) return false; seenR[x.ref] = 1; return isF ? !!FETCH[x.ref] : true; }); if (!isF) { listed += todo.length; todo.forEach(function (x) { allRefs.push(x.ref); }); }
       if (KIND === 'daily' && !isF) { var cl9 = todo.filter(function (x) { return closed[x.ref] && !have[x.ref]; }); for (var q9 = 0; q9 < 20 && cl9.length; q9++) SPOT[cl9.splice(Math.floor(Math.random() * cl9.length), 1)[0].ref] = 1; }   // 29.13.1 his plan: 20 finished files read again each day
       var need = todo.filter(function (x) { if (SPOT[x.ref]) return true; if (have[x.ref] || (closed[x.ref] && !(KIND === 'year' && !NM[x.ref]))) { skipped++; return false; } return true; }), batch = [];   // 25.8.0 the year read also fetches the applicant of a closed file Daftr has no name for
+      if (KIND === 'old') {   // 30.0 three files at a time; each batch is kept at once, so a logout loses nothing
+        var q0 = parts[pi].o.q, nx0 = 0, e0 = 0, out0 = null, b0 = [], put0 = async function () { var b1 = b0; b0 = []; if (b1.length) await call({ action: 'rd25KOld', portal: PORTAL, q: q0, apps: b1 }); };
+        var one0 = async function () { while (nx0 < need.length && !stop && !out0) { if (pageOld()) { out0 = 'again'; return; } var a0 = need[nx0++];
+          say('Reading older applications', pn + 'Application ' + nx0 + ' of ' + need.length + (skipped ? ' (' + skipped + ' already in Daftr)' : '') + '\n' + a0.ref, 30 + 65 * nx0 / Math.max(1, need.length));
+          for (var t0r = 0; t0r < 2; t0r++) try { var p0 = { OWASP_CSRFTOKEN: tk, sentAppFlag: 'Y', appId: a0.id, loggedTaskId: a0.task }; p0[a0.id] = a0.cb; var d0r = parse((await post('viewApplicationDetailXML.do', p0)).t); if (gone(d0r)) { out0 = out0 || 'login'; return; } var o0 = detail(d0r);
+              if (o0.hist.length && (!o0.name || !o0.father || !o0.village)) await citizen(d0r, o0, form, tk, gone); if (!o0.hist.length) throw new Error('its history could not be read');
+              gotHist++; b0.push({ ref: a0.ref, svc: a0.svc, svc_name: a0.svc_name, applied: o0.applied || a0.applied, due: o0.due || '', hist: o0.hist, name: o0.name || '', father: o0.father || '', village: o0.village || '' }); if (b0.length >= 25) await put0(); break; }
+            catch (x0) { if (x0.daftr) { out0 = x0.message; return; } if (!t0r) { await sleep(1500); continue; } if (/Failed to fetch|NetworkError/i.test(x0.message)) { out0 = 'net'; return; } e0++; errs.push(a0.ref + ': ' + x0.message); } } };
+        await Promise.all([one0(), one0(), one0()]); if (stop) return; try { await put0(); } catch (x1) { return stopped(parts[pi].o.name, x1.message); }
+        if (out0 === 'again') return reopen0(); if (out0) return stopped(parts[pi].o.name, out0 === 'login' ? 'Your JanSugam login has ended.' : out0 === 'net' ? 'The internet dropped.' : out0);
+        var r0e = await call({ action: 'rd25KOld', portal: PORTAL, q: q0, end: 1, listed: todo.length, err: e0 + (complete ? 0 : 1) }); complete = true; quartersN++;
+        if (r0e.next && !r0e.next.fin) { parts.push(qpart(r0e.next)); if (pageOld()) return reopen0(); } continue; }
       if (RR.on && need.length) { try { var hv = await call({ action: 'rr29KHave', refs: need.map(function (x) { return x.ref; }) }); RR.have = (hv && hv.have) || {}; } catch (e) { RR.on = false; } }   // 29.13.0
       var flush = async function (last) { if (!batch.length && !last) return; var b = batch; batch = []; var r = await call({ action: 'rd25KJs', kind: KIND, part: last && KIND === 'daily' ? 0 : 1, apps: b, svcs: svcs, errs: last ? errs : [], complete: !!(last && KIND === 'daily' && complete && listed > 0), refs: last && KIND === 'daily' ? allRefs : [], from: ymd(parts[pi][0]), to: ymd(parts[pi][1]), inbox: null, ver: VER }); sentN += b.length; return r; };
       for (var j2 = 0; j2 < need.length && !stop; j2++) { var a = need[j2]; say(KIND === 'year' ? 'Reading this year' : 'Reading JanSugam', pn + 'Application ' + (j2 + 1) + ' of ' + need.length + (skipped ? ' (' + skipped + ' already in Daftr)' : '') + '\n' + a.ref, 5 + (pi * 95 / parts.length) + (30 + 60 * j2 / Math.max(1, need.length)) / parts.length);
@@ -277,6 +389,7 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
       await rrFlush();   // 29.13.0 the steps' remarks
       if (KIND === 'year') await call({ action: 'rd25KDone', portal: PORTAL, kind: 'year', result: 'OK', n: todo.length, chunk: pi, ver: VER, started: STARTED }).catch(function () {});
     }
+    if (KIND === 'old') return finish(errs.length ? 'MISMATCH' : 'OK', listed, { check: { listed: listed, read: gotHist, skipped: skipped, errs: errs.length, quarters: quartersN } }, 'Everything is read', 'JanSugam, back to the first application.' + (errs.length ? '\n' + errs.length + ' could not be read.' : ''), errs.length ? 'warn' : 'ok');
     /* ----- 3. the self-check: every application listed was read (or is already final in Daftr) ----- */
     var pend = null; try { var hd = parse((await post('home.do', { OWASP_CSRFTOKEN: tk })).t); [].forEach.call(hd.querySelectorAll('div,span,td'), function (x) { if (pend == null && /^pending applications$/i.test(txt(x))) { var nx = x.nextElementSibling || (x.parentElement && x.parentElement.nextElementSibling); var v2 = txt(nx).replace(/,/g, ''); if (/^\d+$/.test(v2)) pend = Number(v2);
       /* 29.13.1 the number is a link inside the same box (furtherDeatils): look up to 3 boxes out */
@@ -292,8 +405,19 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
     var fw = groups.reduce(function (a, g) { return a + g.rows.length; }, 0);
     if (KIND === 'year') { await finish(result, listed, { check: check, fin: 1 }, result === 'OK' ? 'This year read: OK' : 'This year read, with gaps', line + '\nThe figures are on Daftr: Online certificates, This year.', result === 'OK' ? 'ok' : 'warn'); return; }
     if (fw && EXT && !OPT.noFwd) {
+      /* 30.0 (his words, 1 Jan 2027: "before forwarding ... cross check with the database for earlier issued certificates"): each new file's
+       * applicant is read from its form, Daftr looks for the same certificate already issued, and a file that has one goes by itself with a
+       * remark naming the earlier application. Anything that does not work here changes nothing: the file goes as it always did. */
+      var dupN = 0; try { var NF = []; groups.forEach(function (g) { g.rows.forEach(function (r) { NF.push({ g: g, r: r }); }); }); var t44 = Date.now(), ask = [];
+        for (var n4 = 0; n4 < NF.length && n4 < 80 && Date.now() - t44 < 150000; n4++) { var q4 = NF[n4]; say('Looking for earlier certificates', 'New file ' + (n4 + 1) + ' of ' + NF.length + '\n' + q4.r.ref, 93);
+          try { var P4 = { OWASP_CSRFTOKEN: tk, sentAppFlag: 'N', appId: String(q4.r.id).split('_')[0], loggedTaskId: q4.g.task }; P4[P4.appId] = q4.r.id; var d4 = parse((await post('viewApplicationDetailXML.do', P4)).t); if (gone(d4)) break; var o4 = detail(d4); if (!o4.name || !o4.father || !o4.village) await citizen(d4, o4, form, tk, gone);
+            if (o4.name) ask.push({ ref: q4.r.ref, name: o4.name, father: o4.father || '', mobile: o4.mobile || '', village: o4.village || '', applied: o4.applied || '' }); } catch (e) {} await sleep(80); }
+        if (ask.length) { var r4 = await call({ action: 'rd25KDup', portal: PORTAL, list: ask, ver: VER }), M4 = (r4 && r4.m) || {}, own4 = [];
+          groups.forEach(function (g) { var keep = []; g.rows.forEach(function (r) { var m = M4[r.ref]; if (m && m.r) { dupN++; own4.push({ svc: g.svc, sname: g.sname, task: g.task, tname: g.tname, list: g.list, rows: [r], remark: String(m.r).slice(0, 900), w: String(m.w || '').slice(0, 190) }); } else keep.push(r); }); g.rows = keep; });
+          groups = groups.filter(function (g) { return g.rows.length; }).concat(own4); } } catch (e) {}
+      if (dupN) line += '\n' + dupN + (dupN === 1 ? ' new file is of a person who already has the certificate: it goes with its own remark.' : ' new files are of persons who already have the certificate: each goes with its own remark.');
       await call({ action: 'rd25KDone', portal: PORTAL, kind: ONINBOX ? 'inbox' : 'daily', result: result, n: listed, check: check, inbox: inbox, errs: errs.slice(0, 40), ver: VER, started: STARTED }).catch(function () {});
-      try { sessionStorage.setItem('daftrFwd', JSON.stringify({ t: Date.now(), i: 0, step: 'open', remark: S.remark, groups: groups.map(function (g) { return { svc: g.svc, sname: g.sname, task: g.task, tname: g.tname, list: g.list, rows: g.rows }; }), log: [], msg: result === 'OK' ? 'Read OK. ' + line : 'Mismatch. ' + line, ver: VER })); } catch (e) { return fail('This browser would not keep the forwarding list: ' + e.message); }
+      try { sessionStorage.setItem('daftrFwd', JSON.stringify({ t: Date.now(), i: 0, step: 'open', remark: S.remark, groups: groups.map(function (g) { return { svc: g.svc, sname: g.sname, task: g.task, tname: g.tname, list: g.list, rows: g.rows, remark: g.remark || '', w: g.w || '' }; }), log: [], msg: result === 'OK' ? 'Read OK. ' + line : 'Mismatch. ' + line, ver: VER })); } catch (e) { return fail('This browser would not keep the forwarding list: ' + e.message); }
       say('Forwarding ' + fw + ' new ' + (fw === 1 ? 'application' : 'applications'), 'To the Dealing Assistant, remark "' + S.remark + '".\nThe page changes a few times. Keep this tab open.', 95);
       bye(); done = true; await sleep(800); return window.postMessage({ t: 'daftr-fwd-go' }, location.origin);
     }
@@ -547,9 +671,10 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
     }
     /* ----- 29.13.1 the movement table of each pending mutation and demarcation (file page, GridViewMembersRemarks). Read only:
      * Process opens the page as the forward does, nothing is pressed after it. Files still new (blue) are left to the forward. ----- */
-    if (KIND === 'daily' && !OPT.noMoves) { var MV = P.filter(function (r) { return !r.blue && /^attestation of mutations?$|demarcation/i.test(r.svc_name); });
-      for (var mi = 0; mi < MV.length && !stop; mi++) { say('Reading Revenue Plus', 'Movement of ' + MV[mi].app_no + ' (' + (mi + 1) + ' of ' + MV.length + ')', 90 + 5 * mi / Math.max(1, MV.length));
-        try { var mres = await rpMoves(MV[mi]); if (mres && mres.lost) break; if (mres && mres.moves) MV[mi].moves = mres.moves; } catch (e) { errs.push('Movement ' + MV[mi].app_no + ': ' + e.message); } } }
+    if (KIND === 'daily' && !OPT.noMoves) { var MV = P.filter(function (r) { return !r.blue; });   // 30.0 every file that is in the field or back from it: who holds it now, and what its page says
+
+      for (var mi = 0; mi < MV.length && !stop; mi++) { say('Reading Revenue Plus', 'File ' + MV[mi].app_no + ' (' + (mi + 1) + ' of ' + MV.length + ')', 90 + 5 * mi / Math.max(1, MV.length));
+        try { var mres = await rpMoves(MV[mi]); if (mres && mres.lost) break; if (mres && mres.moves) { MV[mi].moves = mres.moves; if (mres.page) MV[mi].page = mres.page; } } catch (e) { errs.push('Movement ' + MV[mi].app_no + ': ' + e.message); } } }
     /* ----- the SVAMITVA property cards ----- */
     /* 29.9.3 (his question 21 Dec 2026, 7:11 PM: "Always report 1 problem"): since Change of Land Use was read first (18 Dec), the card page was
      * asked with the first dashboard's form, and Revenue Plus no longer gave the list after other pages (the forwards learnt the same on 19 Dec):
@@ -558,8 +683,13 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
     var cards = null, cardN = null;
     if (!OPT.noCards) { say('Reading Revenue Plus', 'SVAMITVA property cards', 96);
       try { cards = await cardsRead(); cardN = cards.length; } catch (e) { cards = null; errs.push('Property cards: ' + e.message); } }
+    /* 30.0 a file that was pending in Daftr and is in no pending list now: how it ended, from that service's disposed and reverted lists, the same day */
+    if (KIND === 'daily' && !gaps.length && S.open) { var inP = {}, goneS = {}, goneN = {}; P.forEach(function (r) { inP[r.app_no] = 1; }); S.open.forEach(function (x) { if (!inP[x[0]] && x[1] !== 'CLU') { goneS[x[1]] = 1; goneN[x[0]] = 1; } });
+      for (var gi = 0; gi < SVC.length && !stop; gi++) if (goneS[SVC[gi].v]) for (var gk = 0; gk < 2; gk++) try { say('Reading Revenue Plus', 'How the finished files ended', 95); var gR = rowsOf(await listOf(SVC[gi], ['d', 'r'][gk]), SVC[gi], ['d', 'r'][gk]) || []; gR.forEach(function (r) { if (goneN[r.app_no]) { delete goneN[r.app_no]; all.push(r); } }); } catch (e) { if (e.lost) break; } }
     say('Sending to Daftr', P.length + ' pending' + (KIND === 'year' ? ', ' + (all.length - P.length) + ' disposed or reverted' : ''), 98);
     var rr; try { rr = await call({ action: 'rd25KRp', kind: KIND, rows: all.map(function (x) { var y = Object.assign({}, x); delete y.btn; return y; }), complete: KIND === 'daily' && !gaps.length, cards: cards }); } catch (e) { return fail(e.message); }
+    var endN = await rpEnds(!OLD && KIND !== 'daily' ? [] : all.filter(function (r) { return r.st === 'D' && (S.fins || []).indexOf(r.app_no) < 0; }).map(function (r) { return r.app_no; }));
+    if (endN && endN.lost) return stopped('finished files', 'Your Revenue Plus login has ended. ' + endN.n + ' finished files were read.');
     var cardTxt = cards ? '\nProperty cards: ' + cardN + (rr.cards && rr.cards.err ? ' (not saved: ' + rr.cards.err + ')' : rr.cards ? ', ' + rr.cards.added + ' new' : '') : '';
     var line = P.length + ' pending read' + (check.portal != null ? ', portal shows ' + check.portal : '') + '.' + (notIn.length ? '\nNot in the Statistics list: ' + notIn.join(', ') + '.' : '') + (KIND === 'daily' ? '\nForwarded: ' + fwdOk + (fwdNo ? ', not forwarded: ' + fwdNo + '.\n' + fwdLog.filter(function (x) { return !x.ok; }).slice(0, 4).map(function (x) { return x.ref + ': ' + String(x.note || '').replace(/^Not forwarded: /, ''); }).join('\n') + (fwdNo > 4 ? '\n(more in Daftr)' : '') + '\nForward these by hand today.' : '.') : '') + cardTxt + (errs.length ? '\n' + errs.length + ' problems: listed in Daftr.' : '');
     await finish(ok ? 'OK' : 'MISMATCH', all.length, { check: check, grid: grid, sum: sum, cards: cardN, fwd: KIND === 'daily' ? { ok: fwdOk, no: fwdNo } : null, fin: KIND === 'year' ? 1 : 0, chunk: KIND === 'year' ? 0 : null },
@@ -583,6 +713,18 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
       throw new Error('none found (the page Daftr got: ' + where(dc || d2) + ')'); }
 
     /* 29.13.1 one application's movement table: fresh dashboard, its list, Process, read the table (its pages too), nothing else */
+    /* 30.0 finished files: the day and the result, from the last line of each file's own page. Read only. Where the list has nothing to open, it says so and stops. */
+    async function rpEnds(L) { var W = {}, n = 0, bad = 0, B = [], left = 0; L.forEach(function (a) { W[a] = 1; left++; }); if (!left || !window.RPF46) return null; var tot = left, put = async function () { var b = B; B = []; if (b.length) try { await call({ action: 'rd25KOld', portal: PORTAL, list: b }); } catch (e) { errs.push('Finished files: ' + e.message); bad = 99; } };
+      for (var i = 0; i < SVC.length && !stop && bad < 4; i++) { var sv = SVC[i]; if (!all.some(function (r) { return W[r.app_no] && r.svc === sv.v; })) continue;
+        try { var fd = await page(DEF); if (lost(fd)) { await put(); return { lost: 1, n: n }; } cur = fd; var dl = await listOf(sv, 'd'); var T = [].filter.call(dl.querySelectorAll('tr'), function (tr) { return tr.cells[0] && W[txt(tr.cells[0])]; });
+          for (var j = 0; j < T.length && !stop && bad < 4; j++) { var no = txt(T[j].cells[0]), b0 = T[j].querySelector('input[type=submit][name],input[type=image][name],button[name]'), a0 = T[j].querySelector('a[href*="__doPostBack"]'), h0 = T[j].querySelector('a[href*=".aspx"]'), f = null; n++; say('Reading finished files', 'File ' + n + ' of ' + tot + ': ' + no + '\nThe day and the result', 96);
+            if (!b0 && !a0 && !h0) { B.push({ app_no: no }); bad++; if (bad > 3) errs.push('Revenue Plus gives no page to open for finished files: their days stay unknown'); continue; }
+            if (h0 && !b0) f = await page(new URL(h0.getAttribute('href'), dl.__url || DEF).href); else { var F = formList(dl.getElementById('form1')), m = a0 && !b0 && String(a0.getAttribute('href')).match(/__doPostBack\('([^']+)','([^']*)'\)/); F = fset(F, '__EVENTTARGET', m ? m[1] : ''); F = fset(F, '__EVENTARGUMENT', m ? m[2] : ''); F = F.filter(function (x) { return !/ScriptManager/i.test(x[0]); }); if (b0) F.push([b0.name, b0.value || 'View']); f = await page(DEF, F); }
+            if (lost(f)) { await put(); return { lost: 1, n: n }; } var q = f.querySelector('[name$="txtApplicationNo"]'), at = f.querySelector('table[id$="GridViewMembersRemarks"]'); if ((q ? String(q.value || '').trim() !== no : txt(f.body).indexOf(no) < 0) || !at) { bad++; continue; }
+            var mv = window.RPF46.moves(at).filter(function (x) { return x.at; }).sort(function (x, y) { return String(x.at).localeCompare(String(y.at)); }), z = mv[mv.length - 1]; if (!z) { B.push({ app_no: no }); continue; } bad = 0;
+            B.push({ app_no: no, d: String(window.RPF46.date(z.at)).slice(0, 10), o: /reject/i.test(z.t || '') ? 'R' : 'I' }); if (B.length >= 25) await put(); await sleep(100); } }
+        catch (e) { if (e.lost) { await put(); return { lost: 1, n: n }; } errs.push('Finished files of ' + sv.name + ': ' + e.message); bad++; } }
+      await put(); return { n: n }; }
     async function rpMoves(r) {
       var fd = await page(DEF); if (lost(fd)) return { lost: 1 }; if (!fd.getElementById('form1')) return null; cur = fd;
       var dl = await listOf({ v: r.svc, name: r.svc_name }, 'p'), tr = null;
@@ -591,16 +733,16 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
       var b0 = tr.querySelector('input[name$="btnProcessApplication"]'), L = formList(dl.getElementById('form1')); L = fset(L, '__EVENTTARGET', ''); L = L.filter(function (x) { return !/ScriptManager/i.test(x[0]); }); L.push([b0.name, b0.value || 'Process']);
       var f = await page(DEF, L); if (lost(f)) return { lost: 1 };
       var no = f.querySelector('[name$="txtApplicationNo"]'); if (!no || String(no.value || '').trim() !== r.app_no) return null;
-      var out = [], pg = 1;
+      var out = [], pg = 1, K46 = typeof window !== 'undefined' && window.RPF46, P46 = null; try { P46 = K46 ? K46.read(f) : null; } catch (e) {}
       for (var guard = 0; guard < 6; guard++) { var t = f.querySelector('table[id$="GridViewMembersRemarks"]'); if (!t) break;
         var hd = [].map.call((t.rows[0] || { cells: [] }).cells, function (c) { return txt(c).toLowerCase(); }), ci = function (re, d) { for (var i = 0; i < hd.length; i++) if (re.test(hd[i])) return i; return d; };
         var iI = ci(/^id$/, 0), iB = ci(/forwarded by/, 1), iT = ci(/pending with/, 2), iD = ci(/date/, 3);
-        [].slice.call(t.rows, 1).forEach(function (row) { var c = row.cells; if (!c || c.length < 4 || row.querySelector('table')) return; var o = { id: txt(c[iI]), by: txt(c[iB]), to: txt(c[iT]), at: txt(c[iD]) }; if (o.by || o.to) out.push(o); });
+        if (K46) out = out.concat(K46.moves(t)); else [].slice.call(t.rows, 1).forEach(function (row) { var c = row.cells; if (!c || c.length < 4 || row.querySelector('table')) return; var o = { id: txt(c[iI]), by: txt(c[iB]), to: txt(c[iT]), at: txt(c[iD]) }; if (o.by || o.to) out.push(o); });
         /* the table's own pager: the next page number, if any */
         var nx = [].filter.call(t.querySelectorAll('a[href*="__doPostBack"]'), function (a) { return txt(a) === String(pg + 1); })[0], m = nx && String(nx.getAttribute('href')).match(/__doPostBack\('([^']+)','([^']*)'\)/);
         if (!m) break; var F = f.getElementById('form1'), L2 = formList(F); L2 = fset(L2, '__EVENTTARGET', m[1]); L2 = fset(L2, '__EVENTARGUMENT', m[2]); L2 = L2.filter(function (x) { return !/ScriptManager/i.test(x[0]) && !/^btn|\$btn/i.test(x[0]); });
         f = await page(new URL(F.getAttribute('action') || f.__url, f.__url || DEF).href, L2); if (lost(f)) return { lost: 1 }; pg++; }
-      return { moves: out }; }
+      if (P46) P46.mv = out; return { moves: out, page: P46 }; }
 
     /* one application: Process, tick and pick NT, Girdawar, Patwari, remark, Submit. Its number is checked first. */
     async function rpForward(r, ph) {
@@ -641,4 +783,4 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
     }
   }
 };
-window.__daftrRdVer = "2.7.24";
+window.__daftrRdVer = "2.7.25";
