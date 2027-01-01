@@ -214,6 +214,10 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
     /* 25.2.0 applications behind auto appeals that Daftr does not have yet: one more look back, only those numbers are read */
     var FETCH = {}, fl = KIND === 'daily' ? (S.fetch || []) : []; fl.forEach(function (x) { FETCH[x.ref] = 1; });
     if (fl.length && !ONINBOX) { var f0 = fl.map(function (x) { return x.from; }).filter(Boolean).sort()[0]; var fd = f0 ? new Date(f0 + 'T00:00:00') : new Date(now.getFullYear(), 0, 1); fd.setDate(fd.getDate() - 3); if (fd < new Date(Date.now() - 89 * 864e5)) parts.push([fd, new Date()]); }
+    var steps85 = function (a, b) { var o = [], d1 = new Date(a.getFullYear(), a.getMonth(), a.getDate()), end = new Date(b.getFullYear(), b.getMonth(), b.getDate());
+      while (d1 <= end) { var y1 = new Date(d1.getFullYear(), 11, 31), e1 = y1 < end ? y1 : end, days = Math.round((e1 - d1) / 864e5) + 1, k = Math.ceil(days / 85);
+        for (var i1 = 0; i1 < k; i1++) o.push([new Date(d1.getFullYear(), d1.getMonth(), d1.getDate() + Math.floor(days * i1 / k)), new Date(d1.getFullYear(), d1.getMonth(), d1.getDate() + Math.floor(days * (i1 + 1) / k) - 1), 0]);
+        d1 = new Date(e1.getFullYear(), e1.getMonth(), e1.getDate() + 1); } return o.reverse(); };
     var doneParts = S.done || [], listed = 0, gotHist = 0, skipped = 0, sentN = 0, complete = true, allRefs = [], svcs = [];
     for (var pi = 0; pi < parts.length && !stop; pi++) {
       if (KIND === 'year' && doneParts.indexOf(pi) >= 0) continue;
@@ -247,10 +251,14 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
           var short = total != null ? got < total : got > 0 && got % 50 === 0;   // no total on the page: a round 50, 100 ... may be cut
           if (short && depth < 7 && tdt - fd >= 864e5) { var mid = new Date(fd.getTime() + Math.floor((tdt - fd) / 2 / 864e5) * 864e5); await listRange(fd, mid, depth + 1); if (stop || lost) return; await listRange(new Date(mid.getTime() + 864e5), tdt, depth + 1); return; }
           if (short && total != null) { errs.push(s.name + ': JanSugam shows ' + total + ', only ' + got + ' could be listed (' + dmy(fd) + ' to ' + dmy(tdt) + ')'); ok = false; } };
-        await listRange(parts[pi][0], parts[pi][1], 0);
+        /* 29.14.1 (his 1 Jan 2027, 0 listed): JanSugam gives no list at all for more than 3 months, so a long look back goes in even steps of 85 days or less, never across a year's end */
+        if (!parts[pi].w) parts[pi].w = KIND === 'year' ? [[parts[pi][0], parts[pi][1], 1]] : steps85(parts[pi][0], parts[pi][1]);
+        for (var wi = 0; wi < parts[pi].w.length && !stop && !lost; wi++) { var wn = n; await listRange(parts[pi].w[wi][0], parts[pi].w[wi][1], 0); parts[pi].w[wi][2] = (parts[pi].w[wi][2] || 0) + (n - wn); }
         if (lost) return stopped('Sent Applications', 'Your JanSugam login has ended.');
         if (!ok) complete = false; if (pi === 0 || KIND === 'year') svcs.push({ id: sid, name: s.name, n: n }); }
       if (stop) return;
+      /* 29.14.1 a step of a month or more without one file of any service was refused, not empty: said aloud, and nothing is closed on its strength */
+      if (KIND === 'daily' && !isF) (parts[pi].w || []).forEach(function (w) { if (!w[2] && w[1] - w[0] > 28 * 864e5) { complete = false; errs.push('JanSugam gave no list for ' + dmy(w[0]) + ' to ' + dmy(w[1])); } });
       var seenR = {}; todo = todo.filter(function (x) { if (seenR[x.ref]) return false; seenR[x.ref] = 1; return isF ? !!FETCH[x.ref] : true; }); if (!isF) { listed += todo.length; todo.forEach(function (x) { allRefs.push(x.ref); }); }
       if (KIND === 'daily' && !isF) { var cl9 = todo.filter(function (x) { return closed[x.ref] && !have[x.ref]; }); for (var q9 = 0; q9 < 20 && cl9.length; q9++) SPOT[cl9.splice(Math.floor(Math.random() * cl9.length), 1)[0].ref] = 1; }   // 29.13.1 his plan: 20 finished files read again each day
       var need = todo.filter(function (x) { if (SPOT[x.ref]) return true; if (have[x.ref] || (closed[x.ref] && !(KIND === 'year' && !NM[x.ref]))) { skipped++; return false; } return true; }), batch = [];   // 25.8.0 the year read also fetches the applicant of a closed file Daftr has no name for
@@ -633,4 +641,4 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
     }
   }
 };
-window.__daftrRdVer = "2.7.23";
+window.__daftrRdVer = "2.7.24";
