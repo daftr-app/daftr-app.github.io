@@ -149,7 +149,7 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
     keep(); tell(title, line, end, res, 1); place();
     box.textContent = '';
     var hd = el('div', 'display:flex;align-items:center;gap:10px;margin-bottom:12px'), lg = el('b', 'width:32px;height:32px;border-radius:8px;background:#02414A;color:#FFC93C;display:flex;align-items:center;justify-content:center;font-weight:700', 'D');
-    hd.appendChild(lg); hd.appendChild(el('b', 'font-size:16px', 'Daftr reader: ' + PORTAL + (YR ? ', ' + YR : OLD ? ', all years' : KIND === 'year' ? ', this year' : ''))); box.appendChild(hd);
+    hd.appendChild(lg); hd.appendChild(el('b', 'font-size:16px', 'Daftr reader: ' + PORTAL + (YR ? ', ' + YR : OLD || (isRP && KIND === 'year') ? ', all years' : KIND === 'year' ? ', this year' : ''))); box.appendChild(hd);
     var col = { err: '#B91C1C', ok: '#15803D', warn: '#B45309' }[end] || '';
     box.appendChild(el('div', 'font-weight:600;margin-bottom:6px' + (col ? ';color:' + col : ''), title));
     if (pct != null) { var bar = el('div', 'height:10px;background:#EEF1F5;border-radius:5px;overflow:hidden;margin:10px 0'); bar.appendChild(el('div', 'height:10px;background:#00666B;width:' + Math.max(3, Math.min(100, pct)) + '%')); box.appendChild(bar); }
@@ -217,7 +217,7 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
   function finish(result, n, extra, title, line, end) { if (stop) { done = true; return Promise.resolve(); }   // 26.0.6: after Stop nothing more is saved or shown
     done = true; bye(); var d = Object.assign({ action: 'rd25KDone', portal: PORTAL, kind: KIND, result: result, n: n, errs: errs.slice(0, 40), ver: VER, started: STARTED, box: boxNow() }, extra || {});
     setTimeout(function () { if (!shut) { shut = true; clearInterval(kt); } }, 120000);
-    var cd = codeOf(result, extra && extra.why); if (cd === 'PART' && (KIND !== 'daily' || (extra.check || {}).same)) cd = 'DONE';   // nothing a second reading would change
+    var cd = codeOf(result, extra && extra.why); if (cd === 'PART' && !(extra && extra.more) && (KIND !== 'daily' || (extra.check || {}).same)) cd = 'DONE';   // nothing a second reading would change
     say(title, line, null, end, GO[cd], cd); window.__drd = 0;
     /* 27.1.1 the server adds what changed since the last read and today's last-day files */
     var p = call(d).then(function (r) { if (r && r.dl && !stop && window.__drdN === ME) say(title, line + '\n' + r.dl, null, end, GO[cd], cd); return r; }).catch(function () {}); return p; }
@@ -314,7 +314,7 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
         catch (e) { if (/Failed to fetch|NetworkError/i.test(e.message)) return 'net'; }
         await sleep(120); }
       if (L.length) RR.B.push({ app: ref, steps: L }); return ''; };   // sent after the histories they belong to (rrFlush follows each flush)
-    var dwr = function (fn, a, b) { return new Promise(function (res) { var t = setTimeout(function () { res(null); }, 30000); try { W.SpeServiceProcessFlowService[fn](a, b, { callback: function (d) { clearTimeout(t); res(d || []); }, errorHandler: function () { clearTimeout(t); res(null); } }); } catch (e) { clearTimeout(t); res(null); } }); };
+    var dwr = function (fn, a, b, ms) { return new Promise(function (res) { var t = setTimeout(function () { res(null); }, ms || 30000); try { W.SpeServiceProcessFlowService[fn](a, b, { callback: function (d) { clearTimeout(t); res(d || []); }, errorHandler: function () { clearTimeout(t); res(null); } }); } catch (e) { clearTimeout(t); res(null); } }); };
     /* 30.0.2 (Pushpak, 1 Jan 2027: "Inbox to be forwarded first and then sent applications to be read"): a daily reading started on Sent Applications opens the Inbox,
      * forwards what is new there, comes back and reads Sent Applications. The mark daftrInb {t, step: in | sent, msg} leads it; drive.js starts the reader on each page */
     var H9 = null, HK9 = 'daftrInb', msg9 = ''; try { H9 = JSON.parse(sessionStorage.getItem(HK9) || 'null'); } catch (x) {} if (H9 && Date.now() - H9.t > (H9.step === 'in' ? 3 : 45) * 60000) H9 = null;
@@ -384,6 +384,12 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
     var quartersN = 0, pageOld = function () { var t = performance.timeOrigin || (performance.timing || {}).navigationStart || 0; return t > 0 && Date.now() - t > (Number(OPT.oldMs) || 24 * 60000); };
     var reopen0 = async function () { try { sessionStorage.setItem('daftrOld', JSON.stringify({ t: Date.now() })); } catch (x) { return stopped('page time', 'The page has to be opened again.'); } say('Opening the page again', 'JanSugam allows 30 minutes for a page. Daftr goes on by itself.', 50); done = true; bye(); await sleep(600);
       var a9 = [].filter.call(D.querySelectorAll('a'), function (a) { return /^\s*sent applications?\s*$/i.test(txt(a)); })[0]; if (a9) a9.click(); else { var f9 = D.createElement('form'); f9.method = 'POST'; f9.action = 'wfpapprovedServiceList.do'; var h9 = D.createElement('input'); h9.type = 'hidden'; h9.name = 'OWASP_CSRFTOKEN'; h9.value = tk; f9.appendChild(h9); D.body.appendChild(f9); f9.submit(); } };
+    /* 30.2 (Pushpak, 2 Jan 2027, 1:50 PM: "2026 is read, with gaps"): JanSugam did not say the tasks of 14 services within 30 seconds and they were passed over. The task of a service does
+     * not change: the one it gave before is kept on this phone (30 days) and used when it does not answer; without one the service waits till the others are read, and is asked again */
+    var TK9 = {}, left9 = []; try { TK9 = JSON.parse(localStorage.getItem('daftrT1') || '{}'); } catch (x) {} if (!TK9 || TK9.u !== uid) TK9 = { u: uid, s: {} };
+    var tasksOf = async function (base, late) { var k = TK9.s[base], had = k && dayN - k.d <= 30 && k.t, w9 = Number(OPT.waitMs) || 0, r = await dwr('getAssignedTask', parseInt(base, 10), parseInt(uid, 10), w9 || (had ? 12000 : late ? 60000 : 30000));
+      if (r && r.length) { var mine = [].filter.call(r, function (x) { return String(x[1]).trim().toLowerCase() === 'tehsildar'; }); TK9.s[base] = { d: dayN, t: mine.map(function (x) { return [].slice.call(x, 0, 8); }) }; try { localStorage.setItem('daftrT1', JSON.stringify(TK9)); } catch (x) {} return r; } return had && had.length ? had : r; };
+    var short9 = function (x) { return x.replace(/^Application for (the )?issuance of /i, '').replace(/ by Tehsildar\b.*$/i, ''); };
     var doneParts = S.done || [], listed = 0, gotHist = 0, skipped = 0, sentN = 0, complete = true, allRefs = [], svcs = [];
     for (var pi = 0; pi < parts.length && !stop; pi++) {
       if (KIND === 'year' && doneParts.indexOf(parts[pi].ci) >= 0) continue;
@@ -391,11 +397,11 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
       var isF = KIND === 'daily' && pi > 0, todo = [], pn = isF ? 'Files behind auto appeals. ' : KIND === 'old' ? parts[pi].o.name + '. ' : KIND === 'year' ? S.order ? QN4[parts[pi].ci] + ' ' + Y + (nP > 1 ? ' (part ' + (++iP) + ' of ' + nP + ')' : '') + '. ' : 'Part ' + (pi + 1) + ' of 4 (' + dmy(parts[pi][0]).slice(0, 5) + ' to ' + dmy(parts[pi][1]).slice(0, 5) + '). ' : '';
       /* 30.0.2 (Pushpak, 1 Jan 2027, 10:43 PM: "Reader stopping midway again and again": the Domicile list took longer than the 60 seconds of 30.0.1). A list that does not come
        * in 2 minutes is asked for in smaller dates; a service that still does not come waits till the others are read; only when two do not come is the portal taken as not answering */
-      var QS = SV.slice(); stuckN = 0;
+      var QS = SV.slice(), lf9 = left9.length; stuckN = 0;
       for (var si = 0; si < QS.length && !stop; si++) { var s = QS[si], sid = s.v.split('-')[0], base = s.v.split('-')[1];
         var sayS = function (x) { say(KIND === 'old' ? 'Reading ' + (YR || 'older applications') : KIND === 'year' ? (YR ? 'Reading ' + YR : 'Reading this year') : 'Reading JanSugam', pn + (s.again ? 'Once more: ' : 'Service ' + (si + 1) + ' of ' + SV.length + '\n') + s.name.replace(/^Application for (the )?Issuance of /i, '') + (x ? '\n' + x : ''), 5 + (pi * 95 / parts.length) + 30 / parts.length * Math.min(1, si / SV.length)); }; sayS('');
-        var TT = await dwr('getAssignedTask', parseInt(base, 10), parseInt(uid, 10)); if (!TT && si === 0 && pi === 0) return finish('STOPPED', 0, { where: 'tasks', why: 'JanSugam did not answer on this page' }, 'Reload this page first', 'JanSugam did not answer on this page. Press F5 on Sent Applications, then click ' + BTN + ' again.', 'warn');
-        if (!TT) { errs.push(s.name + ': its tasks could not be read'); complete = false; continue; }
+        var TT = await tasksOf(base, s.again); if (stop) return; if (!TT && si === 0 && pi === 0) return finish('STOPPED', 0, { where: 'tasks', why: 'JanSugam did not answer on this page' }, 'Reload this page first', 'JanSugam did not answer on this page. Press F5 on Sent Applications, then click ' + BTN + ' again.', 'warn');
+        if (!TT) { if (!s.again) { QS.push({ v: s.v, name: s.name, again: 1 }); continue; } errs.push(s.name + ': JanSugam did not answer for it, asked twice'); left9.push(s.name); complete = false; continue; }
         var t0 = TT.filter(function (x) { return String(x[1]).trim().toLowerCase() === 'tehsildar'; })[0]; if (!t0) { if (pi === 0) svcs.push({ id: sid, name: s.name, n: 0 }); continue; }
         if (String(t0[2]) === 'Y') { errs.push(s.name + ': its Tehsildar task is a report list, not read'); complete = false; continue; }
         var tv = [0, 2, 3, 4, 5, 6, 7].map(function (j) { return t0[j] == null ? '' : String(t0[j]); }).join('-');
@@ -430,7 +436,7 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
           if (KL) { all9 = KL; if (wk) keptN++; KL.forEach(function (x) { if (seenL[x[1]]) return; seenL[x[1]] = 1; n++; todo.push({ id: x[0], ref: x[1], cb: x[2], task: x[3], applied: x[4], svc: sid, svc_name: s.name, kept: 1 }); }); }
           else { await listRange(w1[0], w1[1], 0); if (ok && !lost && !stop && !stuck) { stuckN = 0; if (wk) keepL(wk, all9); keepN(wa, all9); } } parts[pi].w[wi][2] = (parts[pi].w[wi][2] || 0) + all9.length; }
         if (lost) return stopped('Sent Applications', 'Your JanSugam login has ended.');
-        if (stuck) { stuckN++; if (stuckN > 1 && !s.again || QS.length === 1) return stopped('Sent Applications: ' + slowest[1], SLOW, { slow: slowest }); if (!s.again) { QS.push({ v: s.v, name: s.name, again: 1 }); continue; } errs.push(s.name + ': JanSugam did not give its list this time. The next reading asks again.'); ok = false; }
+        if (stuck) { stuckN++; if (stuckN > 1 && !s.again || QS.length === 1) return stopped('Sent Applications: ' + slowest[1], SLOW, { slow: slowest }); if (!s.again) { QS.push({ v: s.v, name: s.name, again: 1 }); continue; } errs.push(s.name + ': JanSugam did not give its list this time. The next reading asks again.'); left9.push(s.name); ok = false; }
         if (!ok) complete = false; if (pi === 0 || KIND === 'year') svcs.push({ id: sid, name: s.name, n: n }); }
       if (stop) return;
       /* 29.14.1 a step of a month or more without one file of any service was refused, not empty: said aloud, and nothing is closed on its strength */
@@ -463,6 +469,8 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
       if (stop) return;
       try { await flush(KIND === 'daily' && !isF); } catch (e) { return fail(e.message); }
       await rrFlush();   // 29.13.0 the steps' remarks
+      /* a part with a service left out is not called read: Go on asks for that service (the lists already given are kept an hour). The same rest an hour or more later on the same day: the portal does not give it, and the part counts as read */
+      if (KIND === 'year' && left9.length > lf9) { var sg9 = ymd(now) + '|' + Y + parts[pi].ci + '|' + left9.slice(lf9).join('|'), twice = false; try { var o9 = JSON.parse(localStorage.getItem('daftrG') || '{}'); twice = o9.k === sg9 && Date.now() - o9.t > 36e5; if (o9.k !== sg9) localStorage.setItem('daftrG', JSON.stringify({ k: sg9, t: Date.now() })); } catch (x) {} if (!twice) continue; left9.length = lf9; }
       if (KIND === 'year') await call({ action: 'rd25KDone', portal: PORTAL, kind: 'year', result: 'OK', n: todo.length, chunk: parts[pi].ci, ver: VER, started: STARTED }).catch(function () {});
     }
     if (KIND === 'old') return finish(errs.length ? 'MISMATCH' : 'OK', listed, { check: { listed: listed, read: gotHist, skipped: skipped, errs: errs.length, quarters: quartersN } }, (YR || 'The year') + ' is read', (listed ? N0(listed) + ' applications' + (skipped ? ', ' + N0(skipped) + ' of them were in Daftr already' : '') + '.' : 'JanSugam has no application of these months.') + '\nHow they ended, and the Excel: in Daftr, Portals, Read a year.' + (errs.length ? '\n' + errs.length + ' could not be read.' : ''), errs.length ? 'warn' : 'ok');
@@ -474,11 +482,14 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
     inbox.pending = pend;
     if (KIND === 'daily' && !listed && !ONINBOX) errs.push('Sent Applications showed no application: open Message Box, Sent Applications, then click again.');
     var okc = listed === gotHist + skipped && complete && (KIND !== 'daily' || listed > 0 || ONINBOX), check = { listed: listed, read: gotHist, skipped: skipped, errs: errs.length, portal_pending: pend, slow: slowest, held: heldN, form: form, spot: Object.keys(SPOT).length };
-    var result = okc ? 'OK' : 'MISMATCH', line = listed + ' listed on JanSugam, ' + gotHist + ' read now' + (skipped ? ', ' + (skipped - heldN) + ' already in Daftr' + (heldN ? ', ' + heldN + ' with the applicants, not changed' : '') : '') + '.' + (pend != null ? '\nJanSugam dashboard: ' + pend + ' pending.' : '') + (KIND === 'daily' && !OPT.noInbox && ONINBOX ? '\nInbox: ' + (inbox.svcs ? (inbox.left.length ? inbox.left.length + ' new for marking' : 'nothing waiting for marking') + ' (' + inbox.svcs + ' services read)' : 'could not be read') + '.' : '') + (KIND === 'daily' && !listed ? '\nNo application listed: was this the Sent Applications page?' : '');
+    var result = okc ? 'OK' : 'MISMATCH', line = (KIND === 'daily' && !ONINBOX && listed ? N0(gotHist) + (gotHist === 1 ? ' file' : ' files') + ' opened: the new ones and those still open.' + (skipped ? '\n' + (skipped === 1 ? '1 other has' : N0(skipped) + ' others have') + ' no change' + (heldN ? ', ' + N0(heldN) + ' of them with the applicants' : '') + '.' : '') : N0(listed) + ' listed on JanSugam, ' + N0(gotHist) + ' read now' + (skipped ? ', ' + N0(skipped) + ' already in Daftr' : '') + '.') + (pend != null ? '\nJanSugam dashboard: ' + pend + ' pending.' : '') + (KIND === 'daily' && !OPT.noInbox && ONINBOX ? '\nInbox: ' + (inbox.svcs ? (inbox.left.length ? inbox.left.length + ' new for marking' : 'nothing waiting for marking') + ' (' + inbox.svcs + ' services read)' : 'could not be read') + '.' : '') + (KIND === 'daily' && !listed ? '\nNo application listed: was this the Sent Applications page?' : '');
     if (ONINBOX) line = 'Inbox only: Sent Applications not read (for the full read, click on Sent Applications).\nInbox: ' + (inbox.svcs ? (inbox.left.length ? inbox.left.length + ' new for marking' : 'nothing waiting for marking') + ' (' + inbox.svcs + ' services read)' : inbox.empty ? 'nothing there' : 'could not be read') + '.';
     /* ----- 4. forwarding the inbox to the Dealing Assistant (extension only) ----- */
     var fw = groups.reduce(function (a, g) { return a + g.rows.length; }, 0);
-    if (KIND === 'year') { await finish(result, listed, { check: check, fin: S.order && !S.whole ? 0 : 1 }, YR ? YR + (result === 'OK' ? ' is read' : ' is read, with gaps') : result === 'OK' ? 'This year read: OK' : 'This year read, with gaps', line + '\nHow they ended, and the Excel: in Daftr, Portals, Read a year.', result === 'OK' ? 'ok' : 'warn'); return; }
+    if (KIND === 'year' && left9.length) { var L9 = left9.filter(function (x, i) { return left9.indexOf(x) === i; }).map(short9); check.left = L9.slice(0, 6); return finish('MISMATCH', listed, { check: check, fin: 0, more: 1 }, (YR || 'This year') + ' is read, but ' + (L9.length === 1 ? '1 service is' : L9.length + ' services are') + ' left',
+      L9.slice(0, 3).join(', ') + (L9.length > 3 ? ' and ' + (L9.length - 3) + ' more' : '') + '.\nJanSugam did not answer for ' + (L9.length === 1 ? 'it' : 'them') + '. What was read is kept.\nTap Go on: Daftr asks only for what is left.', 'warn'); }
+    if (KIND === 'year' && result !== 'OK') line = errs.slice(0, 3).join('\n') + (errs.length > 3 ? '\nand ' + (errs.length - 3) + ' more, listed in Daftr' : '') + (errs.length ? '\n' : '') + line;
+    if (KIND === 'year') { await finish(result, listed, { check: check, fin: S.order && !S.whole ? 0 : 1 }, YR ? YR + (result === 'OK' ? ' is read' : ' is read, but not every file') : result === 'OK' ? 'This year read: OK' : 'This year is read, but not every file', line + '\nHow they ended, and the Excel: in Daftr, Portals, Read a year.', result === 'OK' ? 'ok' : 'warn'); return; }
     if (LED) { line = 'Inbox: ' + (inbox.svcs || inbox.empty ? fw ? fw + ' new' : 'nothing new' : 'could not be read') + '.'; if (!fw) { await call({ action: 'rd25KDone', portal: PORTAL, kind: 'inbox', result: result, n: listed, check: check, inbox: inbox, errs: errs.slice(0, 40), ver: VER, started: STARTED }).catch(function () {}); await hop9('sent', line, 'Inbox read', line + '\nNow Sent Applications.'); return; } }
     if (fw && EXT && !OPT.noFwd) {
       /* 30.0 (his words, 1 Jan 2027: "before forwarding ... cross check with the database for earlier issued certificates"): each new file's
@@ -719,7 +730,7 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
     var need = function (name, st) { var g = grid.filter(function (x) { return nmOf(x.name) === nmOf(name); })[0]; if (st === 'p') return !pOk || !!(g && g.pending); if (!tOk) return true; return !!(g && g.total && (st !== 'd' || g.appr == null || g.rej == null || g.appr + g.rej)); };
     var JOBS = []; SVC.forEach(function (x, i) { sts.forEach(function (y, j) { if (need(x.name, y)) JOBS.push([i, j, 0]); }); }); var NJ = JOBS.length, WS = []; JOBS.forEach(function (J) { if (WS.indexOf(J[0]) < 0) WS.push(J[0]); });
     for (var ji = 0; ji < JOBS.length && !stop; ji++) { var si = JOBS[ji][0], k = JOBS[ji][1], late = JOBS[ji][2], sv = SVC[si];
-      { var LN = [KIND === 'year' ? (YR ? 'Reading ' + YR : 'Reading this year') : 'Reading Revenue Plus', (late ? 'Asking once more: ' : 'Service ' + (WS.indexOf(si) + 1) + ' of ' + WS.length + ': ') + sv.name + (KIND === 'year' ? ' (' + { p: 'pending', d: 'disposed', r: 'reverted' }[sts[k]] + ')' : ''), 5 + 70 * Math.min(ji, NJ) / NJ]; say(LN[0], LN[1], LN[2]);
+      { var LN = [KIND === 'year' ? 'Reading all years' : 'Reading Revenue Plus', (late ? 'Asking once more: ' : 'Service ' + (WS.indexOf(si) + 1) + ' of ' + WS.length + ': ') + sv.name + (KIND === 'year' ? ' (' + { p: 'pending', d: 'disposed', r: 'reverted' }[sts[k]] + ')\nRevenue Plus gives every year in one list. You choose the year after this, in Daftr.' : ''), 5 + 70 * Math.min(ji, NJ) / NJ]; say(LN[0], LN[1], LN[2]);
         var dl; try { dl = await listOf(sv, sts[k], late ? 'once' : '', LN); } catch (e) { if (stop) return;
           if (e.slow && hung >= 4) { if (all.length) await call({ action: 'rd25KRp', kind: KIND, rows: all, complete: false }).catch(function () {}); return stopped(sv.name, 'Revenue Plus is not answering just now.'); }
           if (e.slow && !late) { JOBS.push([si, k, 1]); continue; }
@@ -732,7 +743,7 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
     /* 25.7.1 Change of Land Use: not in the Statistics list, it has its own page (menu "Change of Land Use", clu.aspx). Read only: Daftr never forwards these. */
     var CLU = { v: 'CLU', name: 'Change Of Land Use' }, cluOk = false;
     try { var ca = [].filter.call(d0.querySelectorAll('a[href*="__doPostBack"]'), function (x) { return /change of land use/i.test(txt(x)); })[0], cm = ca && String(ca.getAttribute('href')).match(/__doPostBack\('([^']+)'/);
-      if (!sts.some(function (x) { return need(CLU.name, x); })) cluOk = true; else if (cm) { say(KIND === 'year' ? (YR ? 'Reading ' + YR : 'Reading this year') : 'Reading Revenue Plus', 'Change of Land Use', 76);
+      if (!sts.some(function (x) { return need(CLU.name, x); })) cluOk = true; else if (cm) { say(KIND === 'year' ? 'Reading all years' : 'Reading Revenue Plus', 'Change of Land Use', 76);
         var Lc = formList(d0.getElementById('form1')); Lc = fset(Lc, '__EVENTTARGET', cm[1]); Lc = fset(Lc, '__EVENTARGUMENT', ''); Lc = Lc.filter(function (x) { return !/ScriptManager/i.test(x[0]); });
         var dcl = await page(d0.getElementById('form1').getAttribute('action') ? new URL(d0.getElementById('form1').getAttribute('action'), DEF).href : DEF, Lc);
         if (lost(dcl)) { if (all.length) await call({ action: 'rd25KRp', kind: KIND, rows: all, complete: false }).catch(function () {}); return stopped('Change of Land Use', 'Your Revenue Plus login has ended.'); }
@@ -792,9 +803,10 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
     var rr; try { rr = await call({ action: 'rd25KRp', kind: KIND, rows: all.map(function (x) { var y = Object.assign({}, x); delete y.btn; return y; }), complete: KIND === 'daily' && !gaps.length, cards: cards }); } catch (e) { return fail(e.message); }
     var cardTxt = cards ? '\nProperty cards: ' + cardN + (rr.cards && rr.cards.err ? ' (not saved: ' + rr.cards.err + ')' : rr.cards ? ', ' + rr.cards.added + ' new' : '') : '';
     if (check.miss > 5) ok = false;   // one or two that the portal itself does not list are told, and the reading stands
-    var fin9 = all.filter(function (r) { return r.st === 'D'; }).length, line = (KIND === 'year' ? fin9 + ' finished files with their day and result, ' + all.filter(function (r) { return r.st === 'R'; }).length + ' returned.\n' + (check.miss ? 'Not on the portal\'s lists: ' + check.short.join(', ') + '.\n' : '') : '') + P.length + ' pending read' + (check.portal != null ? ', portal shows ' + check.portal : '') + '.' + (notIn.length ? '\nNot in the Statistics list: ' + notIn.join(', ') + '.' : '') + (KIND === 'daily' ? '\nForwarded: ' + fwdOk + (fwdNo ? ', not forwarded: ' + fwdNo + '.\n' + fwdLog.filter(function (x) { return !x.ok; }).slice(0, 4).map(function (x) { return x.ref + ': ' + String(x.note || '').replace(/^Not forwarded: /, ''); }).join('\n') + (fwdNo > 4 ? '\n(more in Daftr)' : '') + '\nForward these by hand today.' : '.') : '') + cardTxt + (errs.length ? '\n' + errs.length + ' problems: listed in Daftr.' : '');
+    var byY = {}; all.forEach(function (r) { var y = String(r.applied || '').slice(0, 4); if (!/^20\d\d$/.test(y)) y = String(r.app_no).slice(8, 12); if (/^20[12]\d$/.test(y)) byY[y] = (byY[y] || 0) + 1; }); var yrs9 = Object.keys(byY).sort().reverse().map(function (y) { return y + ': ' + N0(byY[y]); }).join(', ');
+    var fin9 = all.filter(function (r) { return r.st === 'D'; }).length, line = (KIND === 'year' ? (yrs9 ? yrs9 + '.\nFor one year and its Excel: in Daftr, Portals, Read a year.\n' : '') + fin9 + ' finished files with their day and result, ' + all.filter(function (r) { return r.st === 'R'; }).length + ' returned.\n' + (check.miss ? 'Not on the portal\'s lists: ' + check.short.join(', ') + '.\n' : '') : '') + P.length + ' pending read' + (check.portal != null ? ', portal shows ' + check.portal : '') + '.' + (notIn.length ? '\nNot in the Statistics list: ' + notIn.join(', ') + '.' : '') + (KIND === 'daily' ? '\nForwarded: ' + fwdOk + (fwdNo ? ', not forwarded: ' + fwdNo + '.\n' + fwdLog.filter(function (x) { return !x.ok; }).slice(0, 4).map(function (x) { return x.ref + ': ' + String(x.note || '').replace(/^Not forwarded: /, ''); }).join('\n') + (fwdNo > 4 ? '\n(more in Daftr)' : '') + '\nForward these by hand today.' : '.') : '') + cardTxt + (errs.length ? '\n' + errs.length + ' problems: listed in Daftr.' : '');
     var x9 = { check: check, grid: grid, sum: sum, cards: cardN, fwd: KIND === 'daily' ? { ok: fwdOk, no: fwdNo } : null, fin: KIND === 'year' ? 1 : 0, chunk: KIND === 'year' ? 0 : null };
-    if (KIND === 'year') await finish(ok ? 'OK' : 'MISMATCH', all.length, x9, ok ? 'Read OK: all its years' : 'Read, but not in full', line, ok ? 'ok' : 'warn');
+    if (KIND === 'year') await finish(ok ? 'OK' : 'MISMATCH', all.length, x9, ok ? 'All years are read' : 'Read, but not in full', line, ok ? 'ok' : 'warn');
     else await ended(ok, all.length, x9, 'Read OK, sent to Daftr at ' + atHm(), line, gaps.length ? errs : ['Revenue Plus counts ' + check.portal + ' pending, its own lists show ' + P.length]);
 
     async function cardsRead() {
@@ -873,4 +885,4 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
     }
   }
 };
-window.__daftrRdVer = "2.7.29";
+window.__daftrRdVer = "2.7.30";
