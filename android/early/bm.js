@@ -21,6 +21,8 @@
    *  (The portal heads the remark's column "Pending With" on one page and "Action" on another.) */
   function moves(t) { var out = []; if (!t) return out; [].slice.call(t.rows, 1).forEach(function (r) { var c = r.cells; if (!c || c.length < 3 || r.querySelector('table') || r.querySelector('th')) return; var L = [].map.call(c, tx), o = { id: L[0], by: '', t: '', at: '' }, rest = [];
       L.slice(1).forEach(function (v) { if (!v) return; if (!o.at && date(v) && v.length < 32) o.at = date(v); else if (!o.by && who(v) && v.length < 60) o.by = v; else rest.push(v); }); if (!o.by && rest.length > 1) o.by = rest.shift(); o.t = rest.join(', ').slice(0, 400); if (o.by || o.t) out.push(o); }); return out; }
+  /** the portal writes "Report Pending" where an official has said nothing yet: that is no remark */
+  function rem(s) { return /^\s*reports?\s+(is\s+)?pending\W*$/i.test(s || '') ? '' : s || ''; }
   /** the file page as plain facts. Never the Aadhaar number, a mobile or an email. */
   function read(D) { var q = function (k) { return D.querySelector('[id$="_' + k + '"]') || D.querySelector('[name$="$' + k + '"]'); }, v = function (k, n) { return tx(q(k)).slice(0, n || 160); }, no = v('txtApplicationNo', 40); if (!no) return null;
     var P = { no: no, svc: v('txtService'), n: v('txtApplicantName'), v: v('txtVillage'), kw: v('txtKhewat'), kt: v('txtKhata'), kh: v('txtKhasra'), ot: v('txtOwnershipType'), oc: v('txtOwnersCount', 10), op: v('txtOwnershipPercentage', 10), ur: v('txtUserRemarks', 400), vn: v('txtVendee'), vp: v('txtParentageVendee'), vo: v('txtOccupationVendee'), vl: v('txtLandInVillage', 40), vu: v('txtLandInUT', 40) };
@@ -28,8 +30,8 @@
     P.hist = [].map.call(D.querySelectorAll('[id*="GridViewModal_lblAppNo_"]'), function (e) { var k = e.id.split('_').pop(), g = function (n) { return tx(D.querySelector('[id$="GridViewModal_' + n + '_' + k + '"]')); }; return { a: tx(e), n: g('lblApplicantName').slice(0, 80), d: date(g('lblIssueDate')) }; }).slice(0, 20);
     if (q('lblKhasraNorth') || q('lblOwnershipTypeByTehsildar')) { var S = ['North', 'East', 'South', 'West'];
       P.p = { of: v('lblFardIssuedOfByPatwari'), kn: S.map(function (x) { return v('lblKhasra' + x, 60); }), on: S.map(function (x) { return v('lblOwner' + x, 80); }), kw: v('lblKhewat'), kt: v('lblKahta'), kh: v('lblKhasra'), k: v('lblKanal', 12), m: v('lblMarls', 12), sq: v('lblsqft', 12), ot: v('lblOwnershipTypeByTehsildar') || v('lblOwnerShipTpe'), nm: v('lblOwnerNameFullDes', 300), cu: v('lblCultivatorNameFullDes', 300), rec: v('LblOwnershipDetailPerKhewat', 400),
-        skw: v('lblTotalShareKewat', 40), akw: v('lblAreaAlienatedKewat', 40), skh: v('lblTotalShareKhasra', 40), akh: v('lblAreaAlienatedKhasra', 40), pos: v('lblIsInpossession', 20), enc: v('lblEncroachedLand', 20), con: v('lblConsentforAlienation', 20), dis: v('lblanyDisputeOnLand', 20), mp: v('lblunderMasterPlan', 20), ves: v('lblVested', 20), ros: v('lblunderRoshniScheme', 20), laq: v('lblunderLandAcquisitionAct', 20), mor: v('lblmortgagedorLease', 20), fit: v('lblFitForAlienation', 20), vac: v('lblVacantBuiltUp', 40), dur: v('lblDurationofpossession', 40), la: v('lblLat', 20), ln: v('lblLong', 20), soil: v('lblTxtSoilRecordJamabandi', 40), src: v('lblTxtSourceofTatima', 80), br: v('lblBriefSummary', 800), bar: v('lblbarredTypeStr', 200), rem: v('lblPatwariRemarks', 800) };
-      P.gq = v('lblGirdwarRemarks', 800); P.nt = v('lblNaibTehsildarRemarks', 800); var any = ['of', 'kh', 'k', 'm', 'ot', 'nm', 'rec', 'rem', 'br'].some(function (k) { return P.p[k]; }); if (!any) delete P.p; }
+        skw: v('lblTotalShareKewat', 40), akw: v('lblAreaAlienatedKewat', 40), skh: v('lblTotalShareKhasra', 40), akh: v('lblAreaAlienatedKhasra', 40), pos: v('lblIsInpossession', 20), enc: v('lblEncroachedLand', 20), con: v('lblConsentforAlienation', 20), dis: v('lblanyDisputeOnLand', 20), mp: v('lblunderMasterPlan', 20), ves: v('lblVested', 20), ros: v('lblunderRoshniScheme', 20), laq: v('lblunderLandAcquisitionAct', 20), mor: v('lblmortgagedorLease', 20), fit: v('lblFitForAlienation', 20), vac: v('lblVacantBuiltUp', 40), dur: v('lblDurationofpossession', 40), la: v('lblLat', 20), ln: v('lblLong', 20), soil: v('lblTxtSoilRecordJamabandi', 40), src: v('lblTxtSourceofTatima', 80), br: v('lblBriefSummary', 800), bar: v('lblbarredTypeStr', 200), rem: rem(v('lblPatwariRemarks', 800)) };
+      P.gq = rem(v('lblGirdwarRemarks', 800)); P.nt = rem(v('lblNaibTehsildarRemarks', 800)); var any = ['of', 'kh', 'k', 'm', 'ot', 'nm', 'rec', 'rem', 'br'].some(function (k) { return P.p[k]; }); if (!any) delete P.p; }
     P.docs = []; [].forEach.call(D.querySelectorAll('a[id*="LinkButton"]'), function (a) { if (!/view uploaded|view document/i.test(tx(a))) return; var l = labelOf(a); if (l) P.docs.push(l.slice(0, 80)); });
     P.mut = [].slice.call((D.querySelector('table[id$="GridMutationFinal"]') || { rows: [] }).rows, 1).map(function (r) { var c = [].map.call(r.cells, tx); return c.length < 10 ? null : { n: c[2], d: date(c[3]), t: c[4], a: c[5].slice(0, 80), b: c[6].slice(0, 80) }; }).filter(Boolean).slice(0, 20);
     return P; }
@@ -41,9 +43,11 @@
   var near = function (a, b) { var f = function (s) { return String(s || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean); }, x = f(a), y = f(b); if (x.length < 5 || y.length < 5) return 0; var h = {}; y.forEach(function (w) { h[w] = 1; }); return x.filter(function (w) { return h[w]; }).length / Math.max(x.length, y.length); };
   /** the returns to the applicant, from the Tehsildar's own lines in the movement */
   function rets(mv) { return (mv || []).filter(function (m) { return who(m.by) === 'teh' && RET.test(m.t); }).map(function (m) { return { d: String(m.at).slice(0, 10), t: m.t, con: /consent/i.test(m.t) }; }); }
-  /** who holds it now: what was done after the Tehsildar last sent it to the field. u: in the field, pg: the page's facts if read */
+  /** who holds it now: what was done after the Tehsildar last sent it to the field. pg: the page's facts if read, { at, p the Patwari's report
+   *  stands on it, gq, nt }. The Patwari's report on a fard adds no line to the movement (seen 2 Jan 2027), and the page drops the report when
+   *  the Tehsildar sends the file back to the Patwari: so the report on the page decides, else a line of the Patwari */
   function at(mv, fard, pg) { var L = (mv || []).slice(), i = -1; if (!L.length) return ''; L.forEach(function (m, n) { if (who(m.by) === 'teh' && !RET.test(m.t)) i = n; }); var last = L[L.length - 1]; if (who(last.by) === 'teh' && RET.test(last.t)) return 'app'; var A = L.slice(i + 1).map(function (m) { return who(m.by); });
-    if (A.indexOf('ph') < 0) return 'ph'; if (!fard) return 'teh'; var t = String(last.at), seen = pg && pg.at && pg.at >= t, g = A.indexOf('gq') >= 0 || (seen && pg.gq), n = A.indexOf('nt') >= 0 || (seen && pg.nt); return !seen && A.indexOf('gq') < 0 && A.indexOf('nt') < 0 ? 'nt' : !g ? 'gq' : !n ? 'nt' : 'teh'; }
+    var t = String(last.at), seen = pg && pg.at && pg.at >= t; if (A.indexOf('ph') < 0 && !(fard && seen && pg.p)) return 'ph'; if (!fard) return 'teh'; var g = A.indexOf('gq') >= 0 || (seen && rem(pg.gq)), n = A.indexOf('nt') >= 0 || (seen && rem(pg.nt)); return !seen && A.indexOf('gq') < 0 && A.indexOf('nt') < 0 ? 'nt' : !g ? 'gq' : !n ? 'nt' : 'teh'; }
   /** is the land joint? what the Patwari chose, or the record's "etc" */
   function joint(P) { var p = P && P.p; if (!p) return null; return /share/i.test(p.ot) || /\b(etc|and others|vagairah|wagera)\b/i.test(p.rec) ? 1 : 0; }
   /** what does not agree: k, b 1 to be corrected, 0 to be looked at, t the fault, s the facts, w who can put it right (ph, app), r words for the box */
@@ -90,7 +94,7 @@
   var OTH = [[/encumbrance/i, 'enc', 'Record of Khasra {kh} of village {v} seen from {y}, {c}', ['y', 'c']], [/jamabandi/i, 'copy', 'Extract of jamabandi {y} for Khasra {kh}, village {v}, compared with the record and uploaded', ['y']], [/girdawari/i, 'copy', 'Extract of girdawari {y} for Khasra {kh}, village {v}, compared with the record and uploaded', ['y']], [/copy of mutation/i, 'copy', 'Copy of mutation {y}, village {v}, compared with the mutation register and uploaded', ['y']], [/chul/i, 'copy', 'Extract of chulha register for village {v} compared with the register and uploaded, members of the household as recorded', []], [/masavi|latha/i, 'copy', 'Extract of aks masavi of Khasra {kh}, village {v}, compared with the latha and uploaded', []], [/land use/i, 'clu', '', []]];
   function other(svc, a, P) { var o = OTH.filter(function (x) { return x[0].test(svc || ''); })[0]; if (!o) return ''; var c = a.c === 'none' ? 'no mortgage, charge, attachment or stay is entered' : a.ct ? 'entry found - ' + a.ct : '[what is entered]'; return safe(o[2].replace('{kh}', (a.kh || P.kh || '-')).replace('{v}', P.v || '-').replace('{y}', (a.y || '[year]')).replace('{c}', c)).replace(/\bKhasra - of\b|\bKhasra -,/g, ''); }
   var kind = function (svc) { var o = OTH.filter(function (x) { return x[0].test(svc || ''); })[0]; return /^\s*fard/i.test(svc || '') ? 'fard' : o ? o[1] : /demarcat|measurement/i.test(svc || '') ? 'dem' : /mutation/i.test(svc || '') ? 'mut' : ''; };
-  return W.RPF46 = { read: read, moves: moves, date: date, who: who, at: at, rets: rets, joint: joint, check: check, teh: teh, msg: msg, pat: pat, nt: nt, other: other, kind: kind, safe: safe, labelOf: labelOf, WHY: WHY, TICK: TICK, RET: RET, marla: marla, D: D_ };
+  return W.RPF46 = { read: read, rem: rem, moves: moves, date: date, who: who, at: at, rets: rets, joint: joint, check: check, teh: teh, msg: msg, pat: pat, nt: nt, other: other, kind: kind, safe: safe, labelOf: labelOf, WHY: WHY, TICK: TICK, RET: RET, marla: marla, D: D_ };
 })(typeof window !== 'undefined' ? window : globalThis);
 
 window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
@@ -329,13 +333,11 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
       try { var ib = ONINBOX ? { t: H } : await post('approvalServiceList.do', { OWASP_CSRFTOKEN: tk }), idoc = ONINBOX ? D : parse(ib.t); if (gone(idoc)) return stopped('inbox', 'Your JanSugam login has ended.');
         var opts = function (doc) { var A = doc.querySelectorAll('#serviceList option'); if (!A.length) A = doc.querySelectorAll('select[name="spdv_service_name"] option'); return [].filter.call(A, function (o) { return o.value && o.value !== '-1'; }); };
         var IF = idoc.forms.serviceListForm, IS = opts(idoc);
-        /* 25.3.2 the Inbox page, fetched in the background, may come without its service list (or its form): then the open Sent
-         * Applications page's own list is used; both carry the same service values */
-        if (!IS.length) { try { var g = await fget('approvalServiceList.do', { credentials: 'include' }).then(function (x) { return x.text(); }), gd = parse(g); if (!gone(gd) && opts(gd).length) { idoc = gd; IF = gd.forms.serviceListForm || IF; IS = opts(gd); inbox.src = 'get'; } } catch (e) {} }
-        if (!IS.length) { IS = opts(D); inbox.src = 'sent'; }
-        if (!IF) IF = D.forms.serviceListForm;
+        /* 2 Jan 2027, 11:05 AM: an Inbox with nothing in it has no service in its list. Daftr then asked for the same page again by a plain address, without JanSugam's
+         * own token, and JanSugam closes a login for that: logged out after every empty Inbox. The page in front is the answer; nothing of JanSugam is ever asked for without the token */
+        if (!IS.length) { await sleep(1500); IS = opts(idoc); }
         inbox.diag = { n: IS.length, form: !!IF, len: String(ib.t || '').length, title: (idoc.title || '').slice(0, 60) };
-        if (!IS.length || !IF) { errs.push('Inbox: JanSugam gave no service list'); }
+        if (!IF) errs.push('Inbox: JanSugam gave no service list'); else if (!IS.length) inbox.empty = 1;
         for (var i = 0; i < IS.length && !stop; i++) { var v = IS[i].value.split('-'), T = await dwr('getServiceReportInboxAllVersion', parseInt(v[1], 10), parseInt(uid, 10)); if (!T) { errs.push(txt(IS[i]) + ': inbox tasks could not be read'); continue; }
           inbox.svcs = (inbox.svcs || 0) + 1; inbox.tasks = (inbox.tasks || 0) + T.length;
           for (var j = 0; j < T.length; j++) { var t = T[j], tname = String(t[1] || '').trim(), mark = /^tehsildar$/i.test(tname); if (String(t[6]) === '15' || String(t[2]) === 'Y') continue;
@@ -473,11 +475,11 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
     if (KIND === 'daily' && !listed && !ONINBOX) errs.push('Sent Applications showed no application: open Message Box, Sent Applications, then click again.');
     var okc = listed === gotHist + skipped && complete && (KIND !== 'daily' || listed > 0 || ONINBOX), check = { listed: listed, read: gotHist, skipped: skipped, errs: errs.length, portal_pending: pend, slow: slowest, held: heldN, form: form, spot: Object.keys(SPOT).length };
     var result = okc ? 'OK' : 'MISMATCH', line = listed + ' listed on JanSugam, ' + gotHist + ' read now' + (skipped ? ', ' + (skipped - heldN) + ' already in Daftr' + (heldN ? ', ' + heldN + ' with the applicants, not changed' : '') : '') + '.' + (pend != null ? '\nJanSugam dashboard: ' + pend + ' pending.' : '') + (KIND === 'daily' && !OPT.noInbox && ONINBOX ? '\nInbox: ' + (inbox.svcs ? (inbox.left.length ? inbox.left.length + ' new for marking' : 'nothing waiting for marking') + ' (' + inbox.svcs + ' services read)' : 'could not be read') + '.' : '') + (KIND === 'daily' && !listed ? '\nNo application listed: was this the Sent Applications page?' : '');
-    if (ONINBOX) line = 'Inbox only: Sent Applications not read (for the full read, click on Sent Applications).\nInbox: ' + (inbox.svcs ? (inbox.left.length ? inbox.left.length + ' new for marking' : 'nothing waiting for marking') + ' (' + inbox.svcs + ' services read)' : 'could not be read') + '.';
+    if (ONINBOX) line = 'Inbox only: Sent Applications not read (for the full read, click on Sent Applications).\nInbox: ' + (inbox.svcs ? (inbox.left.length ? inbox.left.length + ' new for marking' : 'nothing waiting for marking') + ' (' + inbox.svcs + ' services read)' : inbox.empty ? 'nothing there' : 'could not be read') + '.';
     /* ----- 4. forwarding the inbox to the Dealing Assistant (extension only) ----- */
     var fw = groups.reduce(function (a, g) { return a + g.rows.length; }, 0);
     if (KIND === 'year') { await finish(result, listed, { check: check, fin: S.order && !S.whole ? 0 : 1 }, YR ? YR + (result === 'OK' ? ' is read' : ' is read, with gaps') : result === 'OK' ? 'This year read: OK' : 'This year read, with gaps', line + '\nHow they ended, and the Excel: in Daftr, Portals, Read a year.', result === 'OK' ? 'ok' : 'warn'); return; }
-    if (LED) { line = 'Inbox: ' + (inbox.svcs ? fw ? fw + ' new' : 'nothing new' : 'could not be read') + '.'; if (!fw) { await call({ action: 'rd25KDone', portal: PORTAL, kind: 'inbox', result: result, n: listed, check: check, inbox: inbox, errs: errs.slice(0, 40), ver: VER, started: STARTED }).catch(function () {}); await hop9('sent', line, 'Inbox read', line + '\nNow Sent Applications.'); return; } }
+    if (LED) { line = 'Inbox: ' + (inbox.svcs || inbox.empty ? fw ? fw + ' new' : 'nothing new' : 'could not be read') + '.'; if (!fw) { await call({ action: 'rd25KDone', portal: PORTAL, kind: 'inbox', result: result, n: listed, check: check, inbox: inbox, errs: errs.slice(0, 40), ver: VER, started: STARTED }).catch(function () {}); await hop9('sent', line, 'Inbox read', line + '\nNow Sent Applications.'); return; } }
     if (fw && EXT && !OPT.noFwd) {
       /* 30.0 (his words, 1 Jan 2027: "before forwarding ... cross check with the database for earlier issued certificates"): each new file's
        * applicant is read from its form, Daftr looks for the same certificate already issued, and a file that has one goes by itself with a
@@ -871,4 +873,4 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
     }
   }
 };
-window.__daftrRdVer = "2.7.28";
+window.__daftrRdVer = "2.7.29";
