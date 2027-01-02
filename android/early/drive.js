@@ -33,7 +33,7 @@
     P.step = 'back'; put(P); return run(); }
   async function openGroup(P) { var g = P.groups[P.i]; say('Forwarding: service ' + (P.i + 1) + ' of ' + P.groups.length, g.sname.replace(/^Application for (the )?Issuance of /i, '') + ': ' + g.rows.length + ' to the Dealing Assistant.\nKeep this tab open.');
     try { var L = g.list.map(function (x) { return x[0] === 'OWASP_CSRFTOKEN' ? [x[0], tok() || x[1]] : x; });
-      var r = await fetch('approvalApplicationList.do', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(L).toString() }).then(function (x) { return x.text(); });
+      var r = await fetch('approvalApplicationList.do', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(L).toString(), signal: window.AbortSignal && AbortSignal.timeout ? AbortSignal.timeout(120000) : undefined }).then(function (x) { return x.text(); });
       var d = new DOMParser().parseFromString(r, 'text/html'), lf = d.forms.applicationListForm; if (!lf) return skip(P, 'The inbox list of this service did not open');
       var ids = [].map.call(d.querySelectorAll('input[name="approvedApplication"]'), function (c) { return c.value; }), want = g.rows.filter(function (x) { return ids.indexOf(x.id) >= 0; }), gone = g.rows.filter(function (x) { return ids.indexOf(x.id) < 0; }).map(function (x) { return { ref: x.ref, ok: 0, note: 'No longer in the inbox' }; });
       gone.forEach(function (x) { P.log.push(x); }); await logNow(gone); if (!want.length) return next(P); g.now = want;

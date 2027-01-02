@@ -180,9 +180,11 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
   /* 29.11.0 Revenue Plus writes "Application Date / Resubmit Date" in one cell: the second date, when there is one */
   var rsub = function (s) { var p = String(s || '').split(/\s+\/\s*|\/\s+/), a = dt(p[0]), b = p.length > 1 ? dt(p[p.length - 1]) : ''; return b && b !== a ? b : ''; };
   /* 30.0.1 (Pushpak, 1 Jan 2027: a reading stood 50 minutes): ms = give up after so long, for reading only; a form that acts is never cut short or sent twice */
-  var hung = 0, post = function (url, P, ms) { var ac = ms && window.AbortController ? new AbortController() : null, cut = false, tm = ac ? setTimeout(function () { cut = true; ac.abort(); }, ms) : 0, body = Array.isArray(P) ? new URLSearchParams(P.map(function (x) { return [x[0], x[1]]; })) : new URLSearchParams(P);
-    return fetch(url, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body.toString(), signal: ac ? ac.signal : undefined }).then(function (r) { if (!r.ok) throw new Error(PORTAL + ' answered ' + r.status); return r.text().then(function (t) { return { t: t, url: r.url }; }); })
+  var hung = 0, post = function (url, P, ms) { var ac = ms && window.AbortController ? new AbortController() : null, cut = false, tm = ac ? setTimeout(function () { cut = true; ac.abort(); }, ms) : 0, body = Array.isArray(P) ? new URLSearchParams(P.map(function (x) { return [x[0], x[1]]; })) : new URLSearchParams(P || {});
+    return fetch(url, P === null ? { credentials: 'include', signal: ac ? ac.signal : undefined } : { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body.toString(), signal: ac ? ac.signal : undefined }).then(function (r) { if (!r.ok) throw new Error(PORTAL + ' answered ' + r.status); return r.text().then(function (t) { return { t: t, url: r.url }; }); })
       .then(function (x) { clearTimeout(tm); hung = 0; return x; }, function (e) { clearTimeout(tm); if (cut) { hung++; var ec = new Error(PORTAL + ' did not answer'); ec.slow = 1; throw ec; } throw e; }); };
+  /** 30.1.1 any other page that is only read, on every portal: 2 minutes, then it is given up in plain words (nothing waits without end) */
+  var fget = function (u, o) { var ac = new AbortController(); setTimeout(function () { ac.abort(new Error(PORTAL + ' did not answer')); }, Number(OPT.waitMs) * 4 || 120000); return fetch(u, Object.assign({ signal: ac.signal }, o || {})); };
   /** a page that is only read: 60 seconds, then once more */
   var readP = async function (url, P) { var ms = Number(OPT.waitMs) || 60000; try { return await post(url, P, ms); } catch (e) { if (stop || / answered \d/.test(e.message)) throw e; await sleep(1500); return post(url, P, ms); } };
   /** a form as the browser would send it (no button unless named) */
@@ -329,7 +331,7 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
         var IF = idoc.forms.serviceListForm, IS = opts(idoc);
         /* 25.3.2 the Inbox page, fetched in the background, may come without its service list (or its form): then the open Sent
          * Applications page's own list is used; both carry the same service values */
-        if (!IS.length) { try { var g = await fetch('approvalServiceList.do', { credentials: 'include' }).then(function (x) { return x.text(); }), gd = parse(g); if (!gone(gd) && opts(gd).length) { idoc = gd; IF = gd.forms.serviceListForm || IF; IS = opts(gd); inbox.src = 'get'; } } catch (e) {} }
+        if (!IS.length) { try { var g = await fget('approvalServiceList.do', { credentials: 'include' }).then(function (x) { return x.text(); }), gd = parse(g); if (!gone(gd) && opts(gd).length) { idoc = gd; IF = gd.forms.serviceListForm || IF; IS = opts(gd); inbox.src = 'get'; } } catch (e) {} }
         if (!IS.length) { IS = opts(D); inbox.src = 'sent'; }
         if (!IF) IF = D.forms.serviceListForm;
         inbox.diag = { n: IS.length, form: !!IF, len: String(ib.t || '').length, title: (idoc.title || '').slice(0, 60) };
@@ -530,7 +532,7 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
   async function autoappeal(S) {
     var IX = { rts_n: 32, appeal_no: 3, appellant: 4, appeal_date: 5, ref: 10, svc: 16, status: 18, last_date: 19, cur_auth: 25, receipt: 31, status_code: 35, direction: 37, dir_by: 39, reason: 40, rts_due: 45, remarks: 46, last_status: 52 };
     var fk = function (o, re, no) { var ks = Object.keys(o || {}); for (var i = 0; i < ks.length; i++) if (re.test(ks[i]) && !(no && no.test(ks[i]))) return o[ks[i]] == null ? '' : String(o[ks[i]]); return ''; };
-    var j = function (u) { return fetch(u, { credentials: 'include', headers: { Accept: 'application/json' } }).then(function (r) { if (r.status === 401 || /login/i.test(r.url)) { var e = new Error('login'); e.lost = 1; throw e; } if (!r.ok) throw new Error('AAS answered ' + r.status); return r.text().then(function (t) { try { return JSON.parse(t); } catch (x) { var e2 = new Error('AAS did not send data'); if (STOP_LOGIN(parse(t))) e2.lost = 1; else e2.changed = 1; throw e2; } }); }); };
+    var j = function (u) { return fget(u, { credentials: 'include', headers: { Accept: 'application/json' } }).then(function (r) { if (r.status === 401 || /login/i.test(r.url)) { var e = new Error('login'); e.lost = 1; throw e; } if (!r.ok) throw new Error('AAS answered ' + r.status); return r.text().then(function (t) { try { return JSON.parse(t); } catch (x) { var e2 = new Error('AAS did not send data'); if (STOP_LOGIN(parse(t))) e2.lost = 1; else e2.changed = 1; throw e2; } }); }); };
     var roles = [], seenRole = {};
     [].forEach.call(document.querySelectorAll('li[onclick*="SetSession"]'), function (li) { var a = li.querySelector('a[href*="/Home"]'), m = String(li.getAttribute('onclick')).match(/SetSession\(\s*'([^']*)'\s*,\s*'([^']*)'\s*\)/); if (!a || !m) return;
       var u = new URL(a.getAttribute('href'), location.href), c = (txt(li).match(/In-Process\)?\s*:\s*(\d+)/i) || [])[1], role = /Home_DO\.aspx/i.test(u.pathname) ? 'DO' : 'FGRA', k = role + u.searchParams.get('Authority') + u.searchParams.get('LocationValue');
@@ -540,7 +542,7 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
     var total = 0, want = 0, sent = 0, linked = 0, fetchN = 0, nw = 0, gaps = [], NM = { DO: 'Designated Officer', FGRA: 'First Grievance Redressal Authority' };
     for (var ri = 0; ri < roles.length && !stop; ri++) { var R = roles[ri];
       say('Reading the Auto Appeal System', NM[R.role] + ': the list of appeals', 5 + 90 * ri / roles.length);
-      if (R.sess) { try { await fetch(location.origin + '/Admin/landingpage.aspx/SetSession', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: "{name: '" + R.sess + "',deptcode: '" + R.dept + "'}" }); } catch (e) {} }
+      if (R.sess) { try { await fget(location.origin + '/Admin/landingpage.aspx/SetSession', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: "{name: '" + R.sess + "',deptcode: '" + R.dept + "'}" }); } catch (e) {} }
       var api = location.origin + '/api/v1/Appeal/GetAppealReport?DeptCode=&Authority=' + encodeURIComponent(R.q.get('Authority') || '') + '&LocationType=' + encodeURIComponent(R.q.get('LocationType') || '') + '&LocationValue=' + encodeURIComponent(R.q.get('LocationValue') || '') + '&AppealFilter=&ServiceCode=';
       var L; try { L = await j(api); } catch (e) { if (e.lost) return stopped(NM[R.role], 'Your Auto Appeal login has ended.'); if (e.changed) return changed(NM[R.role] + ': appeal list'); return fail(e.message); }
       if (L && !Array.isArray(L) && Array.isArray(L.Data)) L = L.Data; if (!Array.isArray(L)) return changed(NM[R.role] + ': appeal list');
@@ -568,7 +570,7 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
   /* ================= RCCMS (25.4.0): the court's cases, read only ================= */
   async function rccms(S) {
     var B = location.origin + '/CCMSApp/', P = 'ctl00$ContentPlaceHolder1$', I = 'ctl00_ContentPlaceHolder1_';
-    var get = function (u) { return fetch(u, { credentials: 'include' }).then(function (r) { if (!r.ok) throw new Error('RCCMS answered ' + r.status); return r.text().then(function (t) { return { t: t, url: r.url }; }); }); };
+    var get = function (u) { return fget(u, { credentials: 'include' }).then(function (r) { if (!r.ok) throw new Error('RCCMS answered ' + r.status); return r.text().then(function (t) { return { t: t, url: r.url }; }); }); };
     var lost = function (x) { var d = parse(x.t); return /login1?\.aspx/i.test(x.url) || STOP_LOGIN(d) || !d.querySelector('form') ? null : d; };
     /** an ASP.NET postback from a page, as the browser would send it */
     var pb = async function (doc, url, target, arg, set) { var f = doc.querySelector('form'), L = formList(f); L = fset(L, '__EVENTTARGET', target || ''); L = fset(L, '__EVENTARGUMENT', arg || '');
@@ -641,9 +643,9 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
     /* 29.6 read once and kept: one document every few seconds (Google's free per-minute limit refused 58 in a row on
      * 17 Dec); two refusals in a row and the rest wait for the next reading */
     for (var di = 0; di < cap && !stop && lim < 2; di++) { var x = docs[di]; if (di) await sleep(3500); say('Reading RCCMS', 'Case documents for the briefs: ' + (di + 1) + ' of ' + cap + '\n' + x.name, 78 + 20 * di / Math.max(1, cap));
-      try { var rs = await fetch(x.u, { credentials: 'include' }), ct = String(rs.headers.get('content-type') || ''), buf = await rs.arrayBuffer(), head = String.fromCharCode.apply(null, new Uint8Array(buf.slice(0, 5)));
+      try { var rs = await fget(x.u, { credentials: 'include' }), ct = String(rs.headers.get('content-type') || ''), buf = await rs.arrayBuffer(), head = String.fromCharCode.apply(null, new Uint8Array(buf.slice(0, 5)));
         if (!/pdf/i.test(ct) && head !== '%PDF-') { var hd = parse(new TextDecoder().decode(buf)), src = (hd.querySelector('iframe[src],embed[src],object[data]') || {}); var su2 = src.getAttribute ? (src.getAttribute('src') || src.getAttribute('data')) : '';
-          if (!su2) { errs.push(x.name + ': not a PDF'); continue; } rs = await fetch(new URL(su2, x.u).href, { credentials: 'include' }); ct = String(rs.headers.get('content-type') || ''); buf = await rs.arrayBuffer(); }
+          if (!su2) { errs.push(x.name + ': not a PDF'); continue; } rs = await fget(new URL(su2, x.u).href, { credentials: 'include' }); ct = String(rs.headers.get('content-type') || ''); buf = await rs.arrayBuffer(); }
         var mime = /image\/(jpeg|png)/i.test(ct) ? ct.match(/image\/(jpeg|png)/i)[0].toLowerCase() : 'application/pdf';
         var rr = await call({ action: 'rd25KRcDoc', ack: x.ack, kind: x.kind, no: x.no, name: x.name, file: { mime: mime, b64: b64(buf) } }); if (rr && (rr.kept || rr.have || rr.ok)) dn++; if (rr && rr.read) dr++; lim = rr && rr.limit ? lim + 1 : 0; }
       catch (e) { errs.push(x.name + ': ' + e.message); } }
@@ -658,8 +660,16 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
   /* ================= Revenue Plus ================= */
   async function revplus(S) {
     var base = location.pathname.match(/^(.*?\/revenueplus\/)/i), DEF = location.origin + (base ? base[1] : '/revenueplus/') + 'pages/App/Default.aspx';
-    var page = async function (url, L) { var r = L ? await post(url, L) : await fetch(url, { credentials: 'include' }).then(function (x) { if (!x.ok) throw new Error('Revenue Plus answered ' + x.status); return x.text().then(function (t) { return { t: t, url: x.url }; }); }); var d = parse(r.t); d.__url = r.url; d.__t = r.t; return d; };
-    var lost = function (d) { return !d.getElementById('form1') && STOP_LOGIN(d) || /login\.aspx|parichay/i.test(String(d.__url || '')); };
+    /* 30.1.1 (Pushpak, 2 Jan 2027, 9:16 AM: stood at Service 6 of 29): nothing here waits without end. A page is asked twice, 45 and 90 seconds (the portal may hold the login's second request behind a dead first one); how = 'once' a late one, 2 minutes;
+     * how = 'send' the one Submit of a forward: 3 minutes and never sent twice. */
+    var W = Number(OPT.waitMs) || 45000, page = async function (url, L, how) { var r, P0 = L || null;
+      if (how) r = await post(url, P0, how === 'send' ? W * 4 : W * 2.7); else try { r = await post(url, P0, W); } catch (e) { if (stop || !e.slow) throw e; await sleep(1000); r = await post(url, P0, W * 2); }
+      var d = parse(r.t); d.__url = r.url; d.__t = r.t;
+      /* 30.1.1 (Pushpak, 2 Jan 2027: taken as logged in on the page before the login): Revenue Plus answers its ErrorPage to one who is not logged in, and that page has a form1 too.
+       * The dashboard asked for plainly settles it: that page again = no login. */
+      if (ERRP.test(r.url)) { d.__out = !L && url === DEF; if (!d.__out) try { var r9 = await post(DEF, null, W); d.__out = ERRP.test(r9.url); } catch (e) {} }
+      return d; }, ERRP = /\/errorpage\.aspx/i;
+    var lost = function (d) { return d.__out || !d.getElementById('form1') && STOP_LOGIN(d) || /login\.aspx|parichay/i.test(String(d.__url || '')); };
     var num = function (s) { return Number(String(s || '').replace(/[^\d]/g, '')) || 0; };
     say('Reading Revenue Plus', 'The dashboard', 3);
     var d0; try { d0 = await page(DEF); } catch (e) { return stopped('dashboard', e.message); }
@@ -683,8 +693,9 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
     var nmOf = function (s) { return String(s || '').toLowerCase().replace(/[^a-z]/g, ''); };
     /* one service's list: p pending, d disposed, r reverted */
     var cur = d0;
-    var listOf = async function (sv, st) { var L = formList(cur.getElementById('form1')); L = fset(L, rbl.name, st); L = fset(L, ddl.name, sv.v); L = fset(L, '__EVENTTARGET', ''); L = fset(L, '__EVENTARGUMENT', ''); L = L.filter(function (x) { return !/ScriptManager/i.test(x[0]); }); L.push([vbtn.name, vbtn.value || 'View']);
-      var d = await page(DEF, L); if (lost(d)) { var er = new Error('login'); er.lost = 1; throw er; } if (!d.getElementById('form1')) { var e2 = new Error('changed'); e2.changed = 1; throw e2; } cur = d; return d; };
+    var listOf = async function (sv, st, how, line) { var L = formList(cur.getElementById('form1')); L = fset(L, rbl.name, st); L = fset(L, ddl.name, sv.v); L = fset(L, '__EVENTTARGET', ''); L = fset(L, '__EVENTARGUMENT', ''); L = L.filter(function (x) { return !/ScriptManager/i.test(x[0]); }); L.push([vbtn.name, vbtn.value || 'View']);
+      var t0 = Date.now(), tk = line && setInterval(function () { var n = Math.round((Date.now() - t0) / 1000); if (!stop && !done && n >= 15) say(line[0], line[1] + '\nRevenue Plus is slow here: waited ' + n + ' seconds. Daftr goes on by itself.', line[2]); }, 5000), d;
+      try { d = await page(DEF, L, how); } finally { clearInterval(tk); } if (lost(d)) { var er = new Error('login'); er.lost = 1; throw er; } if (!d.getElementById('form1')) { var e2 = new Error('changed'); e2.changed = 1; throw e2; } cur = d; return d; };
     var ENDS = {}, NODAY = 0, HEADS = {};
     var rowsOf = function (d, sv, st) { var out = [], tbl = [].filter.call(d.querySelectorAll('table'), function (t) { return /application no/i.test(txt(t.rows[0] || null)) && t.querySelector('th'); })[0];
       if (!tbl) { HEADS[nmOf(sv.name) + st] = [].map.call(d.querySelectorAll('table'), function (t) { return t.rows[0] && !/service name/i.test(txt(t.rows[0])) && t.rows.length + ' rows: ' + txt(t.rows[0]).slice(0, 160); }).filter(Boolean).slice(0, 4).join(' | '); return out; }   // what stood there instead, for the log
@@ -699,9 +710,18 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
         if (st !== 'p') { var fs = g('fs'), sk = sv.name + ', ' + (st === 'd' ? 'disposed' : 'reverted') + ': ' + (fs || '-'), z = out[out.length - 1]; ENDS[sk] = (ENDS[sk] || 0) + 1;
           z.fin = { d: dt(g('fd')) || (window.RPF46 ? String(window.RPF46.date(g('fd'))).slice(0, 10) : ''), o: st === 'r' ? 'B' : /reject|refus/i.test(fs) ? 'R' : /revert|return/i.test(fs) ? 'B' : fs ? 'I' : '', why: g('fw').slice(0, 300), by: g('fb').slice(0, 80) }; if (!z.fin.d) NODAY++; } }); return out; };
     var all = [], seenA = {}, gaps = [], forward = [], fwdLog = [], fwdOk = 0, fwdNo = 0, sts = KIND === 'year' ? ['p', 'd', 'r'] : ['p'];
-    for (var si = 0; si < SVC.length && !stop; si++) { var sv = SVC[si];
-      for (var k = 0; k < sts.length && !stop; k++) { say(KIND === 'year' ? (YR ? 'Reading ' + YR : 'Reading this year') : 'Reading Revenue Plus', 'Service ' + (si + 1) + ' of ' + SVC.length + ': ' + sv.name + (KIND === 'year' ? ' (' + { p: 'pending', d: 'disposed', r: 'reverted' }[sts[k]] + ')' : ''), 5 + 70 * si / SVC.length);
-        var dl; try { dl = await listOf(sv, sts[k]); } catch (e) { if (e.lost) { if (all.length) await call({ action: 'rd25KRp', kind: KIND, rows: all, complete: false }).catch(function () {}); return stopped(sv.name, 'Your Revenue Plus login has ended.'); } if (e.changed) return changed(sv.name + ' list'); errs.push(sv.name + ': ' + e.message); gaps.push(sv.name); continue; }
+    /* a list that does not answer is asked again after all the others; two services in a row without an answer: the portal itself is down, said at once */
+    /* 30.1.1 the portal's own count (the Applications Count grid, when it adds up to the portal's totals) says which services have anything at all: only those are asked. On 2 Jan 2027
+     * that is 7 of 29, and the one it stood at, Copy of Mutation, had nothing pending. Where the count does not add up, every service is asked, as before. */
+    var gsum = function (k) { return grid.reduce(function (a, g) { return a + (g[k] || 0); }, 0); }, pOk = grid.length && sum.pending != null && gsum('pending') === sum.pending, tOk = grid.length && sum.total != null && gsum('total') === sum.total;
+    var need = function (name, st) { var g = grid.filter(function (x) { return nmOf(x.name) === nmOf(name); })[0]; if (st === 'p') return !pOk || !!(g && g.pending); if (!tOk) return true; return !!(g && g.total && (st !== 'd' || g.appr == null || g.rej == null || g.appr + g.rej)); };
+    var JOBS = []; SVC.forEach(function (x, i) { sts.forEach(function (y, j) { if (need(x.name, y)) JOBS.push([i, j, 0]); }); }); var NJ = JOBS.length, WS = []; JOBS.forEach(function (J) { if (WS.indexOf(J[0]) < 0) WS.push(J[0]); });
+    for (var ji = 0; ji < JOBS.length && !stop; ji++) { var si = JOBS[ji][0], k = JOBS[ji][1], late = JOBS[ji][2], sv = SVC[si];
+      { var LN = [KIND === 'year' ? (YR ? 'Reading ' + YR : 'Reading this year') : 'Reading Revenue Plus', (late ? 'Asking once more: ' : 'Service ' + (WS.indexOf(si) + 1) + ' of ' + WS.length + ': ') + sv.name + (KIND === 'year' ? ' (' + { p: 'pending', d: 'disposed', r: 'reverted' }[sts[k]] + ')' : ''), 5 + 70 * Math.min(ji, NJ) / NJ]; say(LN[0], LN[1], LN[2]);
+        var dl; try { dl = await listOf(sv, sts[k], late ? 'once' : '', LN); } catch (e) { if (stop) return;
+          if (e.slow && hung >= 4) { if (all.length) await call({ action: 'rd25KRp', kind: KIND, rows: all, complete: false }).catch(function () {}); return stopped(sv.name, 'Revenue Plus is not answering just now.'); }
+          if (e.slow && !late) { JOBS.push([si, k, 1]); continue; }
+          if (e.lost) { if (all.length) await call({ action: 'rd25KRp', kind: KIND, rows: all, complete: false }).catch(function () {}); return stopped(sv.name, 'Your Revenue Plus login has ended.'); } if (e.changed) return changed(sv.name + ' list'); errs.push(sv.name + ': ' + e.message); gaps.push(sv.name); continue; }
         var lb = dl.querySelector('[id$="serviceIdNameTehsil"]'), lbt = lb ? txt(lb).replace(/^for service type\s*:\s*/i, '') : null;
         if (lbt != null && lbt && lbt.toLowerCase() !== sv.name.toLowerCase()) { errs.push(sv.name + ': the portal showed the list of ' + lbt); gaps.push(sv.name); continue; }   // never take another service's list as this one
         var R = rowsOf(dl, sv, sts[k]); if (R === null) { var empty = /no record|no data|not found/i.test(txt(dl.body)) || !dl.querySelector('table'); if (!empty && dl.querySelector('[id*="rptPendingReportTehsil"]')) return changed(sv.name + ' list columns'); R = []; }
@@ -710,7 +730,7 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
     /* 25.7.1 Change of Land Use: not in the Statistics list, it has its own page (menu "Change of Land Use", clu.aspx). Read only: Daftr never forwards these. */
     var CLU = { v: 'CLU', name: 'Change Of Land Use' }, cluOk = false;
     try { var ca = [].filter.call(d0.querySelectorAll('a[href*="__doPostBack"]'), function (x) { return /change of land use/i.test(txt(x)); })[0], cm = ca && String(ca.getAttribute('href')).match(/__doPostBack\('([^']+)'/);
-      if (cm) { say(KIND === 'year' ? (YR ? 'Reading ' + YR : 'Reading this year') : 'Reading Revenue Plus', 'Change of Land Use', 76);
+      if (!sts.some(function (x) { return need(CLU.name, x); })) cluOk = true; else if (cm) { say(KIND === 'year' ? (YR ? 'Reading ' + YR : 'Reading this year') : 'Reading Revenue Plus', 'Change of Land Use', 76);
         var Lc = formList(d0.getElementById('form1')); Lc = fset(Lc, '__EVENTTARGET', cm[1]); Lc = fset(Lc, '__EVENTARGUMENT', ''); Lc = Lc.filter(function (x) { return !/ScriptManager/i.test(x[0]); });
         var dcl = await page(d0.getElementById('form1').getAttribute('action') ? new URL(d0.getElementById('form1').getAttribute('action'), DEF).href : DEF, Lc);
         if (lost(dcl)) { if (all.length) await call({ action: 'rd25KRp', kind: KIND, rows: all, complete: false }).catch(function () {}); return stopped('Change of Land Use', 'Your Revenue Plus login has ended.'); }
@@ -744,6 +764,7 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
         say('Forwarding on Revenue Plus', (fi + 1) + ' of ' + forward.length + ': ' + r.app_no + '\nTo the NT, the Girdawar and the Patwari', 78 + 18 * fi / Math.max(1, forward.length));
         if (!ph || !route.nt || !route.gq) { fwdNo++; fwdLog.push({ ref: r.app_no, to: '', ok: 0, note: !ph ? 'Village "' + r.village + '" not placed in a halqa: Check these' : 'NT or Girdawar not set in Daftr' }); continue; }
         var res = await rpForward(r, ph); fwdLog.push({ ref: r.app_no, to: [route.nt.t, route.gq.t, ph.t].join(', '), ok: res.ok ? 1 : 0, note: res.note || '' }); if (res.ok) { fwdOk++; r.blue = false; } else fwdNo++;
+        if (hung >= 4) break;   // 30.1.1 the portal is down: the rest stay new, for the next reading
         if (res.lost) { await call({ action: 'rd25KFwd', portal: PORTAL, list: fwdLog }).catch(function () {}); return stopped('forward ' + r.app_no, 'Your Revenue Plus login has ended while forwarding.'); }
         if (res.changed) { await call({ action: 'rd25KFwd', portal: PORTAL, list: fwdLog }).catch(function () {}); return changed('forward form of ' + r.app_no); } }
       if (fwdLog.length) await call({ action: 'rd25KFwd', portal: PORTAL, list: fwdLog }).catch(function (e) { errs.push('Forward log: ' + e.message); });
@@ -753,7 +774,7 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
     if (KIND === 'daily' && !OPT.noMoves) { var MV = P.filter(function (r) { return !r.blue; });   // 30.0 every file that is in the field or back from it: who holds it now, and what its page says
 
       for (var mi = 0; mi < MV.length && !stop; mi++) { say('Reading Revenue Plus', 'File ' + MV[mi].app_no + ' (' + (mi + 1) + ' of ' + MV.length + ')', 90 + 5 * mi / Math.max(1, MV.length));
-        try { var mres = await rpMoves(MV[mi]); if (mres && mres.lost) break; if (mres && mres.moves) { MV[mi].moves = mres.moves; if (mres.page) MV[mi].page = mres.page; } } catch (e) { errs.push('Movement ' + MV[mi].app_no + ': ' + e.message); } } }
+        try { var mres = await rpMoves(MV[mi]); if (mres && mres.lost) break; if (mres && mres.moves) { MV[mi].moves = mres.moves; if (mres.page) MV[mi].page = mres.page; } } catch (e) { errs.push('Movement ' + MV[mi].app_no + ': ' + e.message); if (hung >= 4) break; } } }
     /* ----- the SVAMITVA property cards ----- */
     /* 29.9.3 (his question 21 Dec 2026, 7:11 PM: "Always report 1 problem"): since Change of Land Use was read first (18 Dec), the card page was
      * asked with the first dashboard's form, and Revenue Plus no longer gave the list after other pages (the forwards learnt the same on 19 Dec):
@@ -843,11 +864,11 @@ window.__daftrRd = function daftrRd(DA, VER, API, KEY, TID, EXT, OPT) {
         catch (e) { return e.lost ? { lost: 1 } : e.changed ? { changed: 1 } : { ok: 0, note: e.message }; }
         var rm = f.querySelector('textarea[name$="txtMemberRemarks"]'), sb = f.querySelector('input[name$="btnRemarks"]'); if (!rm || !sb) return { changed: 1 };
         var L3 = formList(AF()); L3 = fset(L3, rm.name, String(S.remark || '').replace(/[^A-Za-z0-9 ,\/-]/g, '').trim()); L3 = fset(L3, '__EVENTTARGET', ''); L3 = fset(L3, '__EVENTARGUMENT', ''); L3 = L3.filter(function (x) { return !/ScriptManager/i.test(x[0]); }); L3.push([sb.name, sb.value || 'Submit']);
-        var fin = await page(url(), L3); if (lost(fin)) return { lost: 1 };
+        var fin; try { fin = await page(url(), L3, 'send'); } catch (e) { if (!e.slow) throw e; return { ok: 0, note: 'Revenue Plus did not answer after Submit. Daftr looks at this file again in the next reading' }; } if (lost(fin)) return { lost: 1 };
         if (/Your Review Has Been Submitted/i.test(fin.__t)) return { ok: 1 };
         return { ok: 0, note: 'Revenue Plus did not say "Your Review Has Been Submitted"' };
       } catch (e) { if (e.lost) return { lost: 1 }; if (e.changed) return { changed: 1 }; return { ok: 0, note: e.message }; }
     }
   }
 };
-window.__daftrRdVer = "2.7.27";
+window.__daftrRdVer = "2.7.28";

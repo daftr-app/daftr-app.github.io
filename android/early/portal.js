@@ -67,12 +67,13 @@
       R.innerHTML = '<style>.b{box-sizing:border-box;background:#14213d;color:#fff;font:15px/1.3 Roboto,Arial,sans-serif;padding:8px 10px 10px;border-radius:0 0 12px 12px;box-shadow:0 4px 14px rgba(0,0,0,.35)}'
         + '.t{display:flex;align-items:center;gap:8px;margin-bottom:6px}.t span{flex:1}.x{background:none;border:0;color:#fff;font-size:22px;padding:0 6px}'
         + 'canvas{display:block;background:#fff;border-radius:6px;max-width:100%;image-rendering:auto}'
-        + '.n{margin-top:8px;background:#e9c46a;color:#14213d;border:0;border-radius:8px;font:600 15px Roboto,Arial,sans-serif;padding:9px 14px}</style>'
+        + '.n{margin-top:8px;background:#e9c46a;color:#14213d;border:0;border-radius:8px;font:600 15px Roboto,Arial,sans-serif;padding:9px 14px}.k{margin-left:8px;background:none;color:#fff;box-shadow:inset 0 0 0 1px #8d99ae}</style>'
         + '<div class="b"><div class="t"><span>Captcha, big. Type it in the captcha box.</span><button class="x" id="x" aria-label="Close">×</button></div>'
-        + '<canvas id="c"></canvas><button class="n" id="n">New captcha</button></div>';
+        + '<canvas id="c"></canvas><button class="n" id="n">New captcha</button><button class="n k" id="k"></button></div>';
       cv = R.getElementById('c');
       R.getElementById('x').addEventListener('click', function () { shut = location.href; host.style.display = 'none'; });
       R.getElementById('n').addEventListener('click', function () { if (refr && document.contains(refr)) refr.click(); });
+      R.getElementById('k').addEventListener('click', function () { var i = capIn(); put(num() ? 't' : 'n'); if (i) { keys(i); try { i.blur(); setTimeout(function () { i.focus(); }, 60); } catch (e) {} } });
       cv.addEventListener('click', function () { var i = capIn(); if (i) { try { i.focus(); } catch (e) {} } });
       (document.body || document.documentElement).appendChild(host); };
     var place = function () { if (!host || host.style.display === 'none') return;
@@ -84,10 +85,16 @@
       try { var c = cv.getContext('2d'); cv.width = cur.naturalWidth; cv.height = cur.naturalHeight; c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height); c.drawImage(cur, 0, 0); } catch (e) {}
       var sc = VV ? VV.scale || 1 : 1, w = Math.min((VV ? VV.width * sc : window.innerWidth), 520) - 20;
       cv.style.width = Math.round(Math.min(w, cur.naturalWidth * 4)) + 'px'; cv.style.height = 'auto'; };
+    /* 30.1.1 (Pushpak, 2 Jan 2027: "it shows just alphabets and no numbers"): the number keypad where the captcha has only digits. Auto Appeals and Revenue Plus start with it;
+     * any other portal after three captchas typed in digits alone. One tap on Letters or Numbers changes it, kept on this phone for this portal. */
+    var CK = 'daftrCapK', get = function (k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }, put = function (v) { try { localStorage.setItem(CK, v); } catch (e) {} };
+    var num = function () { var v = get(CK); return v ? v === 'n' : /^(aas|revenue)\.jk\.gov\.in$/.test(HOST); };
+    var keys = function (i) { var m = num() ? 'numeric' : 'text'; if (i.getAttribute('inputmode') !== m) i.setAttribute('inputmode', m); if (R) R.getElementById('k').textContent = num() ? 'Letters' : 'Numbers';
+      if (i.__daftrK) return; i.__daftrK = 1; i.addEventListener('blur', function () { var v = String(i.value || '').trim(); if (v.length < 4 || get(CK)) return; try { var n = /^\d+$/.test(v) ? (+get(CK + 'N') || 0) + 1 : 0; localStorage.setItem(CK + 'N', String(n)); if (n >= 3) put('n'); } catch (e) {} }); };
     var tick = function () {
-      var inp = capIn(), im = inp && capImg(inp);
+      var inp = capIn(), im = inp && capImg(inp); if (inp) keys(inp);
       if (!im || shut === location.href) { if (host) host.style.display = 'none'; return; }
-      if (!host) make(); host.style.display = 'block';
+      if (!host) { make(); keys(inp); } host.style.display = 'block';
       var s = im.currentSrc || im.src;
       if (im !== cur || s !== src) { cur = im; src = s; refr = capRef(im); if (!im.__daftrCapL) { im.__daftrCapL = 1; im.addEventListener('load', function () { if (cur === im) draw(); }); } draw(); }
       R.getElementById('n').style.display = refr ? '' : 'none'; place(); };
@@ -183,7 +190,7 @@
     if (filled) return; var f = loginForm(); if (!f || !f.user) return; filled = true;
     call('login-get').then(function (L) { if (!L || !L.u || !L.p) return; var g = loginForm(); if (!g || !g.user || g.user.value || g.pw.value) return;
       setVal(g.user, L.u); setVal(g.pw, L.p); RAW.set(g.pw, L.p); mark(g.user, GREEN); mark(g.pw, GREEN);
-      if (g.cap) { mark(g.cap, SAFF); try { g.cap.scrollIntoView({ block: 'center' }); g.cap.focus(); } catch (e) {} } });
+      if (g.cap) { mark(g.cap, SAFF); if (window.__daftrCapTick) window.__daftrCapTick(); try { g.cap.scrollIntoView({ block: 'center' }); g.cap.focus(); } catch (e) {} } });
   }
   function grab() { var f = loginForm(); if (!f || !f.user) return; var u = String(f.user.value || '').trim(), p = RAW.get(f.pw) || f.pw.value; if (u && p) call('login-seen', { u: u, p: p }); }
   document.addEventListener('click', function (e) { var t = e.target && e.target.closest && e.target.closest('button,input[type=submit],input[type=button],input[type=image],a'); if (!t || !loginForm()) return;
@@ -252,13 +259,29 @@
   }
   window.__daftrFillJS = fillJS; window.__daftrFillRP = fillRP;
 
+  /* 30.1.1 (Pushpak, 2 Jan 2027: "We have to tap 2 pages before we can login"; mapped 21 Dec and 1 Jan): before its login page Revenue Plus has default.html ("Click here to
+   * login") and Default.aspx ("Admin Login"); its ErrorPage is for one who is logged out. None of them is a login: the app is told "login", so no reading starts there, and
+   * Daftr goes past them by the portal's own link and button. If the login still holds, straight to the dashboard. At most 4 steps in 2 minutes, and never after Back. */
+  function rpOut() {
+    if (!TOP || location.hostname !== 'revenue.jk.gov.in' || !/^\/revenueplus(\/|$)/i.test(location.pathname) || /\/pages\//i.test(location.pathname)) return null;
+    var b = [].filter.call(document.querySelectorAll('#btnAdmin,input[type=submit],button'), function (e) { return (e.id === 'btnAdmin' || e.name === 'btnAdmin' || /^\s*admin login\s*$/i.test(e.value || txt(e))) && vis(e); })[0];
+    return b || [].filter.call(document.querySelectorAll('a[href]'), function (a) { return /click here to login/i.test(txt(a)); })[0] || null;
+  }
+  function rpLead() {
+    var b = rpOut(), K = 'daftrRpLead', m = null; if (!b) return; var nv = (performance.getEntriesByType && performance.getEntriesByType('navigation')[0]) || {}; if (nv.type === 'back_forward') return;
+    try { m = JSON.parse(sessionStorage.getItem(K) || 'null'); } catch (e) {} if (!m || Date.now() - m.t > 120000) m = { t: Date.now(), n: 0 }; if (m.n >= 4) return; m.n++; try { sessionStorage.setItem(K, JSON.stringify(m)); } catch (e) { return; }
+    var go = function () { if (document.contains(b)) b.click(); }; if (b.tagName !== 'A') return go();
+    var D = location.pathname.match(/^\/revenueplus/i)[0] + '/pages/App/Default.aspx', C = new AbortController(), t = setTimeout(function () { C.abort(); }, 8000);
+    fetch(D, { credentials: 'include', signal: C.signal }).then(function (r) { return r.text().then(function (x) { clearTimeout(t); if (r.ok && !/errorpage|login\.aspx/i.test(r.url) && /Logout\.aspx/i.test(x)) location.href = D; else go(); }); }).catch(go);
+  }
+
   /* ---------- the page, told to the app ---------- */
   function pageInfo() {
     var h = location.hostname, k = 'other', app = '';
     var pw = [].slice.call(document.querySelectorAll('input[type=password]')).filter(vis);
     if (h === 'jansugam.jk.gov.in' && document.querySelector('[name=applRefNo]') && (document.getElementById('OfficialForm') || document.querySelector('textarea[data-type=remarks]'))) { k = 'js-form'; app = (document.querySelector('[name=applRefNo]') || {}).value || ''; }
     else if (h === 'revenue.jk.gov.in' && document.getElementById('ContentPlaceHolder1_txtKhewatNoPt')) { k = 'rp-fard'; app = (document.getElementById('ContentPlaceHolder1_txtApplicationNo') || {}).value || ''; }
-    else if (pw.length) k = 'login';
+    else if (pw.length || rpOut()) k = 'login';
     /* 30.0.0 what the app's one Daftr button and its DSC line need: a page that asks for the signature; may this person map, is it on */
     var mq = null; try { mq = JSON.parse(localStorage.getItem('daftrMapQ') || 'null'); } catch (e) {}
     var ms = typeof window.__daftrMapState === 'function' ? window.__daftrMapState() : null;
@@ -307,7 +330,7 @@
     var a = [].filter.call(document.querySelectorAll('a'), function (x) { return /^\s*sent applications?\s*$/i.test(x.textContent || ''); })[0]; if (!a) return;
     localStorage.removeItem('daftrY'); sessionStorage.setItem('daftrOld', JSON.stringify({ t: Date.now() })); a.click();
   }
-  function boot() { rdGone(); scan(); setTimeout(goOn, 1200); try { new MutationObserver(soon).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'] }); } catch (e) {} setTimeout(scan, 1500); }
+  function boot() { rdGone(); scan(); rpLead(); setTimeout(goOn, 1200); try { new MutationObserver(soon).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'] }); } catch (e) {} setTimeout(scan, 1500); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 
   /* ---------- files the portal makes on the page (blob links) go to Download/Daftr ---------- */

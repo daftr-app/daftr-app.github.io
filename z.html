@@ -19,7 +19,7 @@
 <link rel="apple-touch-icon" href="img/daftr-180.png">
 <link rel="icon" href="img/daftr.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="os/z.css?v=30.1.0">
+<link rel="stylesheet" href="os/z.css?v=30.1.1">
 </head>
 <body>
 <div id="pr" class="bar1" hidden><span>Practice. Nothing reaches the office.</span><button data-act="prstop">Stop</button></div>
@@ -33,6 +33,6 @@
   d.querySelector('button').onclick = function () { try { localStorage.removeItem('z1'); localStorage.setItem('z1no', '1'); sessionStorage.setItem('z30old', '1'); sessionStorage.setItem('z30bad', '1'); } catch (e) {} location.href = 'app.html'; }; document.body.appendChild(d);
   var t = setInterval(function () { if (!document.getElementById('sp')) { clearInterval(t); d.remove(); on = 0; } }, 500); };
   window.__nogo = show; setTimeout(show, 15000); })();</script>
-<script type="module" src="os/z.js?v=30.1.0" onerror="window.__nogo&&__nogo()"></script>
+<script type="module" src="os/z.js?v=30.1.1" onerror="window.__nogo&&__nogo()"></script>
 </body>
 </html>
